@@ -1,5 +1,7 @@
 import { render } from 'preact'
+import './lib/vault/link'
 import '@tik-choco/mistai/ui.css'
+import '@tik-choco/mistvault/ui.css'
 import './index.css'
 import { App } from './app.tsx'
 import { AppSettingsProvider } from './hooks/useAppSettings'

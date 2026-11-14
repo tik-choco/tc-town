@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 import { X } from 'lucide-preact'
 import type { Avatar } from '../types'
 import { putBlob, deleteBlob } from '../lib/idbBlobStore'
-import { listVrmModels, importVrmFile, deleteVrmModel, type VrmModelInfo } from '../vrm/library'
+import { listVrmModels, importVrmFile, deleteVrmModel, VRM_LIBRARY_EVENT_KEY, type VrmModelInfo } from '../vrm/library'
 import '../styles/avatar.css'
 
 // Avatar chooser mounted by the character editor. Lets the user either upload
@@ -24,6 +24,13 @@ export function AvatarPicker(props: { avatar: Avatar | null; onChange: (avatar: 
 
   useEffect(() => {
     refreshModels()
+    const onStorage = (event: StorageEvent) => { if (event.key === VRM_LIBRARY_EVENT_KEY) refreshModels() }
+    window.addEventListener('tc-town:vrm-models-changed', refreshModels)
+    window.addEventListener('storage', onStorage)
+    return () => {
+      window.removeEventListener('tc-town:vrm-models-changed', refreshModels)
+      window.removeEventListener('storage', onStorage)
+    }
   }, [])
 
   const currentImageKey = props.avatar?.kind === 'image' ? props.avatar.blobKey : null
@@ -35,7 +42,7 @@ export function AvatarPicker(props: { avatar: Avatar | null; onChange: (avatar: 
       const blobKey = `avatar-img-${crypto.randomUUID()}`
       await putBlob(blobKey, file)
       // Drop the previously stored image so it doesn't orphan in IndexedDB.
-      if (currentImageKey) await deleteBlob(currentImageKey).catch(() => {})
+      if (currentImageKey && !/^f:[0-9a-f]{64}$/.test(currentImageKey)) await deleteBlob(currentImageKey).catch(() => {})
       props.onChange({ kind: 'image', blobKey, mime: file.type || 'image/png' })
     } catch {
       setError('画像の保存に失敗しました')
@@ -69,7 +76,7 @@ export function AvatarPicker(props: { avatar: Avatar | null; onChange: (avatar: 
   }
 
   const clear = () => {
-    if (currentImageKey) deleteBlob(currentImageKey).catch(() => {})
+    if (currentImageKey && !/^f:[0-9a-f]{64}$/.test(currentImageKey)) deleteBlob(currentImageKey).catch(() => {})
     props.onChange(null)
   }
 

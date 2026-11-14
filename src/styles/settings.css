@@ -120,6 +120,17 @@
   line-height: 1.5;
 }
 
+.tc-vault-settings {
+  --mv-fg: var(--text-h);
+  --mv-muted: var(--text-placeholder);
+  --mv-border: var(--border-strong);
+  --mv-accent: var(--accent);
+  --mv-bg: var(--surface);
+}
+
+.tc-vault-settings .mv-panel { color-scheme: inherit; }
+.tc-vault-link { border-inline-start: 3px solid var(--accent); padding-inline-start: var(--space-4); }
+
 /* --- Fields ---------------------------------------------------------------- */
 
 .tc-field {

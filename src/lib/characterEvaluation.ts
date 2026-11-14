@@ -13,6 +13,7 @@
 import { type Character, type CharacterSheet, type ChatMessage } from "../types";
 import { requestChatCompletion } from "./llm";
 import { getWorld, type WorldSetting } from "./worlds";
+import { evaluationId, trackMutation } from './vault/changeTracker';
 
 // -----------------------------------------------------------------------------
 // Schema
@@ -133,7 +134,7 @@ function coerceCharacterEvaluationRecord(value: unknown): CharacterEvaluationRec
   };
 }
 
-function loadAllEvaluations(): Record<string, CharacterEvaluationRecord[]> {
+export function loadAllCharacterEvaluations(): Record<string, CharacterEvaluationRecord[]> {
   try {
     const raw = localStorage.getItem(EVALUATIONS_KEY);
     if (!raw) return {};
@@ -155,14 +156,16 @@ function loadAllEvaluations(): Record<string, CharacterEvaluationRecord[]> {
 
 function persistAllEvaluations(all: Record<string, CharacterEvaluationRecord[]>): void {
   try {
-    localStorage.setItem(EVALUATIONS_KEY, JSON.stringify(all));
+    const before = loadAllCharacterEvaluations();
+    const items = (groups: Record<string, CharacterEvaluationRecord[]>) => Object.entries(groups).flatMap(([owner, records]) => records.map((value) => ({ id: evaluationId(owner, value.id), value, time: value.evaluatedAt })));
+    trackMutation('characterEvaluations', items(before), items(all), { key: EVALUATIONS_KEY, value: JSON.stringify(all) });
   } catch {
     // Storage full / unavailable — non-fatal.
   }
 }
 
 function saveEvaluation(record: CharacterEvaluationRecord): void {
-  const all = loadAllEvaluations();
+  const all = loadAllCharacterEvaluations();
   const existing = all[record.characterId] ?? [];
   const next = [record, ...existing]
     .sort((a, b) => b.evaluatedAt - a.evaluatedAt)
@@ -173,7 +176,7 @@ function saveEvaluation(record: CharacterEvaluationRecord): void {
 
 /** キャラクターの評価履歴を新しい順に返す */
 export function listCharacterEvaluations(characterId: string): CharacterEvaluationRecord[] {
-  const all = loadAllEvaluations();
+  const all = loadAllCharacterEvaluations();
   return [...(all[characterId] ?? [])].sort((a, b) => b.evaluatedAt - a.evaluatedAt);
 }
 
@@ -183,7 +186,7 @@ export function getLatestCharacterEvaluation(characterId: string): CharacterEval
 }
 
 export function deleteCharacterEvaluations(characterId: string): void {
-  const all = loadAllEvaluations();
+  const all = loadAllCharacterEvaluations();
   if (!(characterId in all)) return;
   delete all[characterId];
   persistAllEvaluations(all);

@@ -16,6 +16,7 @@
     "@tik-choco/mistai": "github:tik-choco-lab/mistai",
     "@tik-choco/mistlib": "0.7.1",
     "@tik-choco/mistlib-web": "0.3.0",
+    "@tik-choco/mistvault": "github:tik-choco-lab/mistvault",
     "lucide-preact": "^1.16.0",
     "preact": "^10.29.3",
     "three": "^0.180.0"
@@ -25,6 +26,7 @@
     "@types/node": "^24.13.2",
     "@types/three": "^0.180.0",
     "dotenv": "^16.4.7",
+    "fake-indexeddb": "^6.2.8",
     "typescript": "~6.0.2",
     "vite": "^8.1.1",
     "vitest": "^4.1.9"

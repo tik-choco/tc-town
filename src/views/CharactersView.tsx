@@ -258,6 +258,25 @@ export function CharactersView() {
   // Flush pending edits when the view unmounts (e.g. switching tabs).
   useEffect(() => flushAutoSave, []);
 
+  useEffect(() => {
+    const beforeRestore = () => flushAutoSave();
+    window.addEventListener('tc-town:before-restore', beforeRestore);
+    return () => window.removeEventListener('tc-town:before-restore', beforeRestore);
+  }, []);
+
+  useEffect(() => {
+    const onStorage = (event: StorageEvent) => {
+      if (!selectedId || dirtyRef.current) return;
+      if (event.key === 'tc-town:characters') {
+        const character = getCharacter(selectedId);
+        setDraft(character ? structuredCloneCharacter(character) : null);
+      }
+      if (event.key === 'tc-town:character-evaluations') setEvalRecord(getLatestCharacterEvaluation(selectedId));
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, [selectedId]);
+
   // Load a fresh editable draft whenever the selection changes, and reset the
   // interview panel to the new character.
   useEffect(() => {

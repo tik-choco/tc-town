@@ -86,10 +86,27 @@ export function WorldsView() {
   const [newName, setNewName] = useState("");
   const [enrichBusy, setEnrichBusy] = useState(false);
   const [enrichError, setEnrichError] = useState<string | null>(null);
+  const selectedRef = useRef(selectedId);
+  selectedRef.current = selectedId;
+  const loadedRef = useRef<WorldSetting | null>(null);
 
   // Keep the sidebar list in sync with storage (this tab or another).
   useEffect(() => {
-    const refresh = () => setWorlds(listWorlds());
+    const refresh = () => {
+      setWorlds(listWorlds());
+      const found = getWorld(selectedRef.current);
+      const previous = loadedRef.current;
+      const editing = draftRef.current;
+      const next = found && dirtyRef.current && editing && previous ? {
+        ...found,
+        name: editing.name === previous.name ? found.name : editing.name,
+        description: editing.description === previous.description ? found.description : editing.description,
+      } : found ?? null;
+      loadedRef.current = found ?? null;
+      draftRef.current = next;
+      setDraft(next);
+      if (!found) cancelAutoSave();
+    };
     const unsubscribe = subscribeWorlds(refresh);
     refresh();
     return unsubscribe;
@@ -144,6 +161,10 @@ export function WorldsView() {
 
   // Flush pending edits when the view unmounts (e.g. switching tabs).
   useEffect(() => flushAutoSave, []);
+  useEffect(() => {
+    window.addEventListener('tc-town:before-restore', flushAutoSave);
+    return () => window.removeEventListener('tc-town:before-restore', flushAutoSave);
+  }, []);
 
   // Load a fresh editable draft whenever the selection changes.
   useEffect(() => {
@@ -154,6 +175,7 @@ export function WorldsView() {
       return;
     }
     const found = getWorld(selectedId);
+    loadedRef.current = found ?? null;
     setDraft(found ? { ...found } : null);
     setEnrichError(null);
   }, [selectedId]);

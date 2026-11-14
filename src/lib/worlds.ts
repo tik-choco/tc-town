@@ -6,7 +6,13 @@
 // same-tab listener notification, and a cross-tab `storage` event listener so
 // open views refresh when worlds change elsewhere.
 
+import { keyedItems, trackMutation } from './vault/changeTracker';
+
 const STORAGE_KEY = "tc-town:worlds";
+
+function worldItems(worlds: WorldSetting[]) {
+  return keyedItems(worlds, (world) => world.id, (world) => Date.parse(world.updatedAt) || 0);
+}
 
 export interface WorldSetting {
   id: string;
@@ -57,7 +63,8 @@ function readAll(): WorldSetting[] {
 
 function writeAll(worlds: WorldSetting[]): void {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(worlds));
+    const before = readAll();
+    trackMutation('worlds', worldItems(before), worldItems(worlds), { key: STORAGE_KEY, value: JSON.stringify(worlds) });
   } catch (error) {
     console.warn("worlds: failed to persist world settings", error);
   }
@@ -67,11 +74,11 @@ function writeAll(worlds: WorldSetting[]): void {
 // --- Subscribe / notify -----------------------------------------------------
 
 const listeners = new Set<() => void>();
-let storageListenerBound = false;
+let storageListenerWindow: Window | undefined;
 
 function ensureStorageListener(): void {
-  if (storageListenerBound || typeof window === "undefined") return;
-  storageListenerBound = true;
+  if (typeof window === "undefined" || storageListenerWindow === window) return;
+  storageListenerWindow = window;
   window.addEventListener("storage", (event: StorageEvent) => {
     if (event.key === STORAGE_KEY) notify();
   });

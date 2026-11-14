@@ -2,7 +2,7 @@
 import { createRoomConsumers, createSharedNodeScope, MESSAGES_JA, formatMistaiError, type MistNodeLike } from '@tik-choco/mistai';
 import { getNode, subscribeEvent, NODE_ID_STORAGE_KEY } from './mistClient';
 
-const nodeScope = createSharedNodeScope(() => {
+export const nodeScope = createSharedNodeScope(() => {
   let node: Awaited<ReturnType<typeof getNode>>;
   return {
     async init() { node = await getNode(); },

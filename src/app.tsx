@@ -10,6 +10,7 @@ import { Onboarding } from './components/Onboarding'
 import { markOnboardingDone, shouldShowOnboarding, subscribeOnboardingRequests } from './lib/onboarding'
 import { subscribeNavigationRequests, type AppView } from './lib/navigation'
 import { parseCatalogShareInput } from './lib/catalog'
+import { hasPendingVaultLink } from './lib/vault/link'
 import { useLlmConfig, useRoomProviders } from '@tik-choco/mistai/preact'
 import { rooms } from './lib/network'
 import { loadProviderSettings, subscribeProviderSettings } from './lib/llmSettings'
@@ -47,6 +48,7 @@ function resolveInitialView(): AppView {
     history.replaceState(null, '', location.pathname + location.search)
     return 'catalog'
   }
+  if (hasPendingVaultLink()) return 'settings'
   if (listCharacters().length === 0) return 'catalog'
   return 'characters'
 }

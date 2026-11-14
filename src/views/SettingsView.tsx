@@ -1,21 +1,27 @@
 import { useEffect, useState } from 'preact/hooks';
 import { LlmSettings, Switch } from '@tik-choco/mistai/preact';
+import { vaultMessage } from '@tik-choco/mistvault';
+import { VaultPanel } from '@tik-choco/mistvault/preact';
 import { useAppSettings } from '../hooks/useAppSettings';
 import { LANGUAGES, type Language, type Theme } from '../lib/appSettings';
 import { requestOnboarding } from '../lib/onboarding';
 import { EXPRESSION_MODES, TASK_IDS, loadProviderSettings, localSettingsAdapter, saveProviderSettings, subscribeProviderSettings, type ProviderSettings } from '../lib/llmSettings';
 import { getExpressionFeatureStatus, subscribeExpressionFeatureStatus } from '../lib/emotionClassifier';
 import { aiMessages } from '../i18n/ai';
+import { vault } from '../lib/vault';
+import { confirmPendingVaultLink, discardPendingVaultLink, hasPendingVaultLink } from '../lib/vault/link';
 import '../styles/settings.css';
 import '../styles/settings-llm.css';
 
 export function SettingsView() {
-  const { theme, setTheme, language, setLanguage } = useAppSettings();
+  const { theme, resolvedTheme, setTheme, language, setLanguage } = useAppSettings();
   const t = aiMessages(language);
-  const [section, setSection] = useState<'appearance' | 'ai' | 'onboarding'>(() => {
+  const [section, setSection] = useState<'appearance' | 'ai' | 'vault' | 'onboarding'>(() => {
+    if (hasPendingVaultLink()) return 'vault';
     const old = localStorage.getItem('tc-town:settings-tab');
-    return old === 'appearance' || old === 'onboarding' ? old : 'ai';
+    return old === 'appearance' || old === 'vault' || old === 'onboarding' ? old : 'ai';
   });
+  const [pendingLink, setPendingLink] = useState(hasPendingVaultLink);
   const [settings, setSettings] = useState(loadProviderSettings);
   const [expression, setExpression] = useState(getExpressionFeatureStatus);
   const [devices, setDevices] = useState<{ deviceId: string; label: string }[]>([]);
@@ -31,13 +37,24 @@ export function SettingsView() {
   return <div class="tc-settings"><div class="tc-settings-inner">
     <h1 class="tc-settings-title">{t.settings}</h1>
     <div class="tc-settings-tabs" role="tablist">
-      {(['appearance', 'ai', 'onboarding'] as const).map(id => <button type="button" role="tab" aria-selected={section === id} class={section === id ? 'tc-settings-tab tc-settings-tab--active' : 'tc-settings-tab'} onClick={() => { setSection(id); localStorage.setItem('tc-town:settings-tab', id); }}>{t[id]}</button>)}
+      {(['appearance', 'ai', 'vault', 'onboarding'] as const).map(id => <button type="button" role="tab" aria-selected={section === id} class={section === id ? 'tc-settings-tab tc-settings-tab--active' : 'tc-settings-tab'} onClick={() => { setSection(id); localStorage.setItem('tc-town:settings-tab', id); }}>{id === 'vault' ? vaultMessage(language, 'title') : t[id]}</button>)}
     </div>
     {section === 'appearance' && <section class="tc-settings-section" role="tabpanel">
       <label class="tc-field"><span>{t.theme}</span><select value={theme} onChange={e => setTheme(e.currentTarget.value as Theme)}>{(['light', 'dark', 'system'] as const).map(value => <option value={value}>{t[value]}</option>)}</select></label>
       <label class="tc-field"><span>{t.language}</span><select value={language} onChange={e => setLanguage(e.currentTarget.value as Language)}>{LANGUAGES.map(value => <option value={value}>{{ ja: '日本語', en: 'English', 'zh-CN': '简体中文', 'zh-TW': '繁體中文' }[value]}</option>)}</select></label>
     </section>}
     {section === 'onboarding' && <section class="tc-settings-section" role="tabpanel"><button class="tc-btn" onClick={requestOnboarding}>{t.guide}</button></section>}
+    {section === 'vault' && <div class="tc-settings-section tc-vault-settings" role="tabpanel" style={{ colorScheme: resolvedTheme }}>
+      {pendingLink && <div class="mv-panel tc-vault-link" role="group" aria-label={vaultMessage(language, 'confirm')}>
+        <h2>{vaultMessage(language, 'import')}</h2>
+        <p>{vaultMessage(language, 'confirmation')}</p>
+        <div class="mv-row">
+          <button type="button" onClick={() => { if (confirmPendingVaultLink(vault)) setPendingLink(false); }}>{vaultMessage(language, 'confirm')}</button>
+          <button type="button" onClick={() => { discardPendingVaultLink(); setPendingLink(false); }}>{vaultMessage(language, 'cancel')}</button>
+        </div>
+      </div>}
+      <VaultPanel controller={vault} locale={language} appName="TC Town" />
+    </div>}
     {section === 'ai' && <LlmSettings locale={language} title={t.ai} localSettings={localSettingsAdapter}
       tasks={TASK_IDS.map(id => ({ id, label: t[id], reasoning: true }))}
       voice={{ tts: {}, stt: {} }}

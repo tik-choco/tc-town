@@ -18,6 +18,7 @@ import { listCharacters, getCharacter, toPersonaPrompt } from "./characterStorag
 import { getWorld } from "./worlds";
 import { maybeClassifyEmotion } from "./emotionClassifier";
 import { getNode, storage_kv_get, storage_kv_set, storage_kv_delete } from "./mistClient";
+import { deleteRecord, signalTranscriptPersisted, touchRecord } from './vault/changeTracker';
 
 /** Once a streamed reply reaches this length, fire the emotion classifier early instead of waiting for the full text — keeps the expression change from lagging noticeably behind a long reply. */
 const EMOTION_CLASSIFY_MIN_LENGTH = 60;
@@ -174,20 +175,17 @@ function readRawSessions(): unknown[] {
   }
 }
 
-function persistSessionMetas(metas: ConversationSessionMeta[]): void {
-  try {
-    localStorage.setItem(SESSIONS_KEY, JSON.stringify(metas));
-  } catch (error) {
-    console.warn("conversation: failed to persist session list", error);
-  }
-}
-
 // --- transcript KV read/write -----------------------------------------------
 
-async function loadTranscript(sessionId: string): Promise<TranscriptEntry[]> {
+function storedTranscriptKey(raw: unknown, sessionId: string): string {
+  const key = raw && typeof raw === 'object' ? (raw as Record<string, unknown>).transcriptKey : undefined;
+  return typeof key === 'string' && key.startsWith('tc-town:restored-transcript:') ? key : transcriptKvKey(sessionId);
+}
+
+async function loadTranscript(sessionId: string, key = transcriptKvKey(sessionId)): Promise<TranscriptEntry[]> {
   try {
     await getNode();
-    const bytes = await storage_kv_get(transcriptKvKey(sessionId));
+    const bytes = await storage_kv_get(key);
     if (!bytes || bytes.length === 0) return [];
     const parsed: unknown = JSON.parse(new TextDecoder().decode(bytes));
     return coerceTranscript(parsed);
@@ -210,25 +208,33 @@ async function persistTranscriptUnsafe(sessionId: string, transcript: Transcript
 // *last* is always the one left standing.
 const transcriptWriteQueues = new Map<string, Promise<void>>();
 
-function enqueueTranscriptWrite(sessionId: string, transcript: TranscriptEntry[]): Promise<void> {
+function enqueueTranscriptWrite(sessionId: string, transcript: TranscriptEntry[], committed?: () => void): Promise<void> {
   const prior = transcriptWriteQueues.get(sessionId) ?? Promise.resolve();
   const next = prior
+    .catch(() => {})
     .then(() => persistTranscriptUnsafe(sessionId, transcript))
-    .catch((error) => {
-      console.warn("conversation: failed to persist transcript", sessionId, error);
-    });
+    .then(() => { committed?.(); });
   transcriptWriteQueues.set(sessionId, next);
   return next;
 }
 
-function persistTranscript(sessionId: string, transcript: TranscriptEntry[]): void {
-  void enqueueTranscriptWrite(sessionId, transcript);
+function persistTranscript(sessionId: string, transcript: TranscriptEntry[], committed?: () => void): void {
+  void enqueueTranscriptWrite(sessionId, transcript, committed)
+    .then(signalTranscriptPersisted)
+    .catch((error) => {
+      console.warn("conversation: failed to persist transcript", sessionId, error);
+    });
 }
 
 async function deleteTranscript(sessionId: string): Promise<void> {
   try {
-    await getNode();
-    await storage_kv_delete(transcriptKvKey(sessionId));
+    const prior = transcriptWriteQueues.get(sessionId) ?? Promise.resolve();
+    const next = prior.catch(() => {}).then(async () => {
+      await getNode();
+      await storage_kv_delete(transcriptKvKey(sessionId));
+    });
+    transcriptWriteQueues.set(sessionId, next);
+    await next;
   } catch (error) {
     console.warn("conversation: failed to delete transcript from storage", sessionId, error);
   }
@@ -248,10 +254,10 @@ async function migrateLegacySessions(legacyEntries: Array<Record<string, unknown
       // queued the authoritative newest transcript — queueing our stale
       // migration snapshot after it would win the race and clobber it. Skip;
       // the organic write already covers this session's KV copy.
-      if (transcriptWriteQueues.has(entry.id)) continue;
+      if (transcriptWriteQueues.has(entry.id)) { await transcriptWriteQueues.get(entry.id); continue; }
       await enqueueTranscriptWrite(entry.id, coerceTranscript(entry.transcript));
     }
-    const slimmed = readRawSessions().map((raw) => coerceSessionMeta(raw) ?? raw);
+    const slimmed = readRawSessions().map((raw) => inlineTranscriptOf(raw) === null ? raw : coerceSessionMeta(raw) ?? raw);
     localStorage.setItem(SESSIONS_KEY, JSON.stringify(slimmed));
   } catch (error) {
     console.warn("conversation: legacy transcript migration failed; will retry next load", error);
@@ -293,22 +299,37 @@ export async function getSession(id: string): Promise<ConversationSession | unde
   if (!meta) return undefined;
 
   const inline = inlineTranscriptOf(rawEntry);
-  const transcript = inline !== null ? coerceTranscript(inline) : await loadTranscript(id);
+  const transcript = inline !== null ? coerceTranscript(inline) : await loadTranscript(id, storedTranscriptKey(rawEntry, id));
 
   return { ...meta, transcript };
 }
 
 export function saveSession(session: ConversationSession): void {
-  const metas = loadSessionMetas().filter((s) => s.id !== session.id);
-  metas.push({
+  const raw = readRawSessions();
+  const previous = raw.find((s) => (s as ConversationSessionMeta).id === session.id) as Record<string, unknown> | undefined;
+  const metas = raw.filter((s) => (s as ConversationSessionMeta).id !== session.id);
+  const entry = {
     id: session.id,
     title: session.title,
     participantIds: [...session.participantIds],
     createdAt: session.createdAt,
     updatedAt: session.updatedAt,
+    ...(previous?.transcriptKey ? { transcriptKey: previous.transcriptKey } : {}),
+    ...(Array.isArray(previous?.transcript) ? { transcript: previous.transcript } : {}),
+  };
+  metas.push(entry);
+  touchRecord('conversations', session.id, { key: SESSIONS_KEY, value: JSON.stringify(metas) });
+  persistTranscript(session.id, session.transcript, () => {
+    if (!previous?.transcriptKey && !Array.isArray(previous?.transcript)) return;
+    const current = readRawSessions();
+    const index = current.findIndex((value) => (value as ConversationSessionMeta).id === session.id);
+    if (index < 0) return;
+    const live = current[index] as Record<string, unknown>;
+    if (live.transcriptKey !== entry.transcriptKey || JSON.stringify(live.transcript) !== JSON.stringify(entry.transcript)) return;
+    const { transcriptKey: _key, transcript: _transcript, ...meta } = live;
+    current[index] = meta;
+    localStorage.setItem(SESSIONS_KEY, JSON.stringify(current));
   });
-  persistSessionMetas(metas);
-  persistTranscript(session.id, session.transcript);
 }
 
 export function createSession(title?: string, participantIds: string[] = []): ConversationSession {
@@ -331,12 +352,53 @@ export function renameSession(id: string, title: string): void {
   if (!target) return;
   target.title = title.trim() || target.title;
   target.updatedAt = Date.now();
-  persistSessionMetas(metas);
+  const raw = readRawSessions();
+  const updated = raw.map((entry) => (entry as ConversationSessionMeta).id === id ? { ...(entry as object), title: target.title, updatedAt: target.updatedAt } : entry);
+  touchRecord('conversations', id, { key: SESSIONS_KEY, value: JSON.stringify(updated) });
 }
 
 export function deleteSession(id: string): void {
-  persistSessionMetas(loadSessionMetas().filter((s) => s.id !== id));
+  const metas = loadSessionMetas();
+  const target = metas.find((s) => s.id === id);
+  if (!target) return;
+  const remaining = readRawSessions().filter((s) => (s as ConversationSessionMeta).id !== id);
+  deleteRecord('conversations', id, target.updatedAt, { key: SESSIONS_KEY, value: JSON.stringify(remaining) });
   void deleteTranscript(id);
+}
+
+export async function readSessionsForVault(): Promise<ConversationSession[]> {
+  const raw = readRawSessions();
+  const sessions: ConversationSession[] = [];
+  for (const entry of raw) {
+    const meta = coerceSessionMeta(entry);
+    if (!meta) continue;
+    await transcriptWriteQueues.get(meta.id);
+    const inline = inlineTranscriptOf(entry);
+    let transcript: TranscriptEntry[];
+    if (inline !== null) transcript = coerceTranscript(inline);
+    else {
+      await getNode();
+      const bytes = await storage_kv_get(storedTranscriptKey(entry, meta.id));
+      transcript = bytes?.length ? coerceTranscript(JSON.parse(new TextDecoder().decode(bytes))) : [];
+    }
+    sessions.push({ ...meta, transcript });
+  }
+  return sessions;
+}
+
+export async function prepareSessionsForVault(sessions: ConversationSession[]): Promise<string> {
+  if (!sessions.length) return '[]';
+  await getNode();
+  const prepared = [];
+  for (const { transcript, ...meta } of sessions) {
+    // Stage immutable content: a pending restore never overwrites a live transcript.
+    const bytes = new TextEncoder().encode(JSON.stringify(transcript));
+    const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+    const transcriptKey = `tc-town:restored-transcript:${Array.from(hash, (byte) => byte.toString(16).padStart(2, '0')).join('')}`;
+    await storage_kv_set(transcriptKey, bytes);
+    prepared.push({ ...meta, transcriptKey });
+  }
+  return JSON.stringify(prepared);
 }
 
 // -----------------------------------------------------------------------------

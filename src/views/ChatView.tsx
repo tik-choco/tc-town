@@ -16,6 +16,7 @@ import type { Character, CharacterSheet, ChatMessage } from "../types";
 import { CharacterAvatar } from "../components/CharacterAvatar";
 import { listCharacters, subscribeCharacters } from "../lib/characterStorage";
 import { growFromConversation } from "../lib/growth";
+import { fingerprint, TRANSCRIPT_EVENT_KEY } from '../lib/vault/changeTracker';
 import {
   ConversationEngine,
   USER_SPEAKER_ID,
@@ -87,6 +88,31 @@ export function ChatView() {
   // lib/conversation.ts) whenever the selection changes.
   const [engine, setEngine] = useState<ConversationEngine | null>(null);
   const [sessionLoading, setSessionLoading] = useState(false);
+  const [sessionRevision, setSessionRevision] = useState(0);
+
+  useEffect(() => {
+    let cancelled = false;
+    let request = 0;
+    const onStorage = (event: StorageEvent) => {
+      if (event.key !== 'tc-town:conversations' && event.key !== TRANSCRIPT_EVENT_KEY) return;
+      const next = listSessions();
+      setSessions(next);
+      setActiveId((current) => next.some((session) => session.id === current) ? current : next[0]?.id ?? null);
+      if (!activeId || !engine || !next.some((session) => session.id === activeId)) return;
+      const currentRequest = ++request;
+      const before = fingerprint(engine.getState().session);
+      void getSession(activeId).then((session) => {
+        // Ignore stale reads and keep a running reply when another session changed.
+        if (cancelled || currentRequest !== request || before !== fingerprint(engine.getState().session)) return;
+        if (session && fingerprint(session) !== before) setSessionRevision((revision) => revision + 1);
+      }).catch(() => {});
+    };
+    window.addEventListener('storage', onStorage);
+    return () => {
+      cancelled = true;
+      window.removeEventListener('storage', onStorage);
+    };
+  }, [activeId, engine]);
 
   useEffect(() => {
     if (!activeId) {
@@ -105,7 +131,7 @@ export function ChatView() {
     return () => {
       cancelled = true;
     };
-  }, [activeId]);
+  }, [activeId, sessionRevision]);
 
   const [state, setState] = useState<EngineState | null>(() => engine?.getState() ?? null);
 
@@ -308,6 +334,14 @@ function ChatRoom(props: {
   const [evalHistory, setEvalHistory] = useState<EvaluationRecord[]>(() =>
     listEvaluations(props.state.session.id),
   );
+
+  useEffect(() => {
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === 'tc-town:evaluations') setEvalHistory(listEvaluations(props.state.session.id));
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, [props.state.session.id]);
   const [selectedEvalId, setSelectedEvalId] = useState<string | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
 

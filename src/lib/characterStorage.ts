@@ -16,6 +16,7 @@ import {
 } from "../types";
 import { deleteBlob } from "./idbBlobStore";
 import type { WorldSetting } from "./worlds";
+import { characterItems, isVaultRefresh, trackMutation, wasVaultApply, withVaultRefresh } from "./vault/changeTracker";
 
 const STORAGE_KEY = "tc-town:characters";
 
@@ -101,25 +102,31 @@ function readAll(): Character[] {
   }
 }
 
-function writeAll(characters: Character[]): void {
+function writeAll(characters: Character[]): boolean {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(characters));
+    const before = readAll();
+    trackMutation('characters', characterItems(before), characterItems(characters), { key: STORAGE_KEY, value: JSON.stringify(characters) });
   } catch (error) {
     console.warn("characterStorage: failed to persist characters", error);
+    return false;
   }
   notify();
+  return true;
 }
 
 // --- Subscribe / notify -----------------------------------------------------
 
 const listeners = new Set<() => void>();
-let storageListenerBound = false;
+let storageListenerWindow: Window | undefined;
 
 function ensureStorageListener(): void {
-  if (storageListenerBound || typeof window === "undefined") return;
-  storageListenerBound = true;
+  if (typeof window === "undefined" || storageListenerWindow === window) return;
+  storageListenerWindow = window;
   window.addEventListener("storage", (event: StorageEvent) => {
-    if (event.key === STORAGE_KEY) notify();
+    if (event.key === STORAGE_KEY) {
+      if (isVaultRefresh() || wasVaultApply(event.newValue)) withVaultRefresh(notify);
+      else notify();
+    }
   });
 }
 
@@ -172,9 +179,10 @@ export function deleteCharacter(id: string): void {
   const target = all.find((c) => c.id === id);
   const remaining = all.filter((c) => c.id !== id);
   if (remaining.length === all.length) return;
+  if (!writeAll(remaining)) return;
   // Reclaim image avatar bytes from IndexedDB. VRM avatars live in the shared
   // model library and may be referenced elsewhere, so we leave those alone.
-  if (target?.avatar?.kind === "image") {
+  if (target?.avatar?.kind === "image" && !/^f:[0-9a-f]{64}$/.test(target.avatar.blobKey)) {
     void deleteBlob(target.avatar.blobKey).catch((error) => {
       console.warn("characterStorage: failed to delete avatar blob", error);
     });

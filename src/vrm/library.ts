@@ -6,11 +6,22 @@
 // generated `file-...` id, with a sha256 hex `checksum` as the stable
 // cross-app identity (also referenced by VrmAvatar in types.ts).
 
+import { getBlob } from '../lib/idbBlobStore'
+import { prepareDeletion, readMetadata, signalVaultChange, touchRecord } from '../lib/vault/changeTracker'
+import { PENDING_MODELS_KEY, pendingVrmModels, type VaultVrmModel } from '../lib/vault/vrmModels'
+import { writeStorage } from '../lib/vault/storageTransaction'
+
 const DB_NAME = 'tc-vrm-viewer'
 const DB_VERSION = 1
 const STORE_NAME = 'models'
 const LIBRARY_FOLDER_ID = 'library'
 const VRM_MIME_TYPE = 'model/gltf-binary'
+export const VRM_LIBRARY_EVENT_KEY = 'tc-town:vrm-library-event-v1'
+
+export function notifyVrmModelsChanged(): void {
+  try { localStorage.setItem(VRM_LIBRARY_EVENT_KEY, `${Date.now()}:${Math.random()}`) } catch { /* storage may be unavailable */ }
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event('tc-town:vrm-models-changed'))
+}
 
 /** The tc-vrm-viewer FileRecord shape (only the fields we read/write). */
 interface FileRecord {
@@ -30,6 +41,7 @@ interface FileRecord {
 
 /** Lightweight view of a library model, without the (large) bytes. */
 export interface VrmModelInfo {
+  updatedAt: string
   id: string
   name: string
   checksum: string
@@ -59,7 +71,7 @@ function makeFileId(): string {
 }
 
 function toInfo(record: FileRecord): VrmModelInfo {
-  return { id: record.id, name: record.name, checksum: record.checksum, size: record.size, createdAt: record.createdAt }
+  return { updatedAt: record.updatedAt, id: record.id, name: record.name, checksum: record.checksum, size: record.size, createdAt: record.createdAt }
 }
 
 /** sha256 hex digest — identical scheme to tc-vrm-viewer's `checksumOf`. */
@@ -165,6 +177,8 @@ export async function importVrmFile(file: File): Promise<VrmModelInfo> {
   } finally {
     db.close()
   }
+  touchRecord('vrmModels', record.id)
+  notifyVrmModelsChanged()
   return toInfo(record)
 }
 
@@ -181,6 +195,10 @@ export async function getVrmBytes(id: string): Promise<Uint8Array | undefined> {
  * app (different record id, same bytes) still resolves.
  */
 export async function getVrmBytesForAvatar(blobKey: string, checksum: string): Promise<Uint8Array | undefined> {
+  if (/^f:[0-9a-f]{64}$/.test(blobKey)) {
+    const blob = await getBlob(blobKey)
+    if (blob) return new Uint8Array(await blob.arrayBuffer())
+  }
   const byId = await getVrmBytes(blobKey)
   if (byId) return byId
   const match = (await getAllRecords()).find((record) => record.checksum === checksum)
@@ -191,14 +209,128 @@ export async function getVrmBytesForAvatar(blobKey: string, checksum: string): P
 /** Remove a model from the shared library. */
 export async function deleteVrmModel(id: string): Promise<void> {
   const db = await openDb()
+  let removed = false
   try {
     await new Promise<void>((resolve, reject) => {
+      let rollback: (() => void) | undefined
+      let failure: unknown
       const tx = db.transaction(STORE_NAME, 'readwrite')
-      tx.objectStore(STORE_NAME).delete(id)
+      const store = tx.objectStore(STORE_NAME)
+      const request = store.get(id)
+      request.onsuccess = () => {
+        try {
+          const old = request.result as FileRecord | undefined
+          const pending = pendingVrmModels()
+          if (!old && !pending.some((model) => model.id === id)) return
+          store.delete(id)
+          rollback = writeStorage([
+            [PENDING_MODELS_KEY, JSON.stringify(pending.filter((model) => model.id !== id))],
+            ['tc-town:vault-record-meta-v1', prepareDeletion('vrmModels', id, Date.parse(old?.updatedAt ?? '') || 0)],
+          ])
+          removed = true
+        } catch (error) { failure = error; tx.abort() }
+      }
+      tx.oncomplete = () => resolve()
+      tx.onabort = () => {
+        try { rollback?.() } catch (error) { reject(error); return }
+        reject(failure ?? tx.error ?? new Error('VRM delete aborted'))
+      }
+    })
+  } finally { db.close() }
+  if (removed) { signalVaultChange(); notifyVrmModelsChanged() }
+}
+
+function restoredRecord(model: VaultVrmModel, dataUrl: string, existing?: FileRecord): FileRecord {
+  return {
+    ...existing,
+    id: model.id,
+    folderId: existing?.folderId ?? LIBRARY_FOLDER_ID,
+    name: model.name,
+    mimeType: existing?.mimeType ?? VRM_MIME_TYPE,
+    size: model.size,
+    dataUrl,
+    checksum: model.checksum,
+    version: existing?.version ?? 1,
+    starred: existing?.starred ?? false,
+    createdAt: model.createdAt,
+    updatedAt: existing?.updatedAt ?? model.createdAt,
+  }
+}
+
+export async function applyVaultVrmModels(
+  expected: VrmModelInfo[],
+  models: Array<{ model: VaultVrmModel; bytes: Uint8Array | null }>,
+  commit?: (missing: string[], skipped: string[]) => () => void,
+): Promise<string[]> {
+  const prepared = models.map(({ model, bytes }) => ({ model, dataUrl: bytes ? bytesToDataUrl(bytes, VRM_MIME_TYPE) : undefined }))
+  const wanted = new Set(prepared.map(({ model }) => model.id))
+  const expectedById = new Map(expected.map((model) => [model.id, model]))
+  const db = await openDb()
+  try {
+    return await new Promise<string[]>((resolve, reject) => {
+      const missing: string[] = []
+      let rollback: (() => void) | undefined
+      let failure: unknown
+      let changed = false
+      const tx = db.transaction(STORE_NAME, 'readwrite')
+      const store = tx.objectStore(STORE_NAME)
+      const request = store.getAll()
+      request.onsuccess = () => {
+        try {
+          const all = request.result as FileRecord[]
+          const records = all.filter((record) => record.folderId === LIBRARY_FOLDER_ID || Boolean(record.dataUrl))
+          const currentById = new Map(records.map((record) => [record.id, toInfo(record)]))
+          const skipped = new Set<string>()
+          for (const id of new Set([...expectedById.keys(), ...currentById.keys()])) {
+            if (JSON.stringify(expectedById.get(id)) !== JSON.stringify(currentById.get(id))) skipped.add(id)
+          }
+          const byId = new Map(records.map((record) => [record.id, record]))
+          const hidden = new Set(all.filter((record) => !byId.has(record.id)).map((record) => record.id))
+          if (prepared.some(({ model }) => hidden.has(model.id))) { changed = true; tx.abort(); return }
+          const byChecksum = new Map(records.filter((record) => record.dataUrl).map((record) => [record.checksum, record]))
+          for (const record of records) if (!wanted.has(record.id) && !skipped.has(record.id)) store.delete(record.id)
+          for (const { model, dataUrl } of prepared) {
+            if (skipped.has(model.id)) continue
+            const existing = byId.get(model.id)
+            const match = byChecksum.get(model.checksum)
+            const content = existing?.checksum === model.checksum && existing.size === model.size && existing.dataUrl
+              ? existing.dataUrl : match?.size === model.size ? match.dataUrl : dataUrl
+            if (!content) {
+              if (existing) store.delete(model.id)
+              missing.push(model.id)
+            } else store.put(restoredRecord(model, content, existing))
+          }
+          rollback = commit?.(missing, [...skipped])
+        } catch (error) { failure = error; tx.abort() }
+      }
+      tx.oncomplete = () => resolve(missing)
+      tx.onabort = () => {
+        try { rollback?.() } catch (error) { reject(error); return }
+        reject(failure ?? (changed ? new Error('VRM library changed during restore') : tx.error ?? new Error('VRM restore aborted')))
+      }
+    })
+  } finally { db.close() }
+}
+
+export async function restoreVaultVrmModel(model: VaultVrmModel, bytes: Uint8Array): Promise<void> {
+  const dataUrl = bytesToDataUrl(bytes, VRM_MIME_TYPE)
+  const db = await openDb()
+  try {
+    await new Promise<void>((resolve, reject) => {
+      let changed = false
+      const tx = db.transaction(STORE_NAME, 'readwrite')
+      const store = tx.objectStore(STORE_NAME)
+      const request = store.get(model.id)
+      request.onsuccess = () => {
+        const pending = pendingVrmModels().find((entry) => entry.id === model.id)
+        if (!pending || JSON.stringify(pending) !== JSON.stringify(model) || readMetadata().tombstones.vrmModels[model.id] !== undefined) { changed = true; tx.abort(); return }
+        const existing = request.result as FileRecord | undefined
+        if (existing && (existing.checksum !== model.checksum || existing.name !== model.name || existing.size !== model.size || existing.createdAt !== model.createdAt)) { changed = true; tx.abort(); return }
+        store.put(restoredRecord(model, dataUrl, existing))
+      }
       tx.oncomplete = () => resolve()
       tx.onerror = () => reject(tx.error)
+      tx.onabort = () => reject(changed ? new Error('VRM model changed during restore') : tx.error)
     })
-  } finally {
-    db.close()
-  }
+  } finally { db.close() }
 }

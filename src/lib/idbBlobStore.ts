@@ -9,6 +9,22 @@ const DB_VERSION = 1;
 
 let dbPromise: Promise<IDBDatabase> | null = null;
 
+const blobListeners = new Map<string, Set<() => void>>();
+
+export function subscribeBlob(key: string, listener: () => void): () => void {
+  const listeners = blobListeners.get(key) ?? new Set<() => void>();
+  blobListeners.set(key, listeners);
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+    if (!listeners.size) blobListeners.delete(key);
+  };
+}
+
+function notifyBlobChanged(key: string): void {
+  for (const listener of blobListeners.get(key) ?? []) listener();
+}
+
 function openDb(): Promise<IDBDatabase> {
   if (!dbPromise) {
     dbPromise = new Promise((resolve, reject) => {
@@ -33,6 +49,7 @@ export async function putBlob(key: string, blob: Blob): Promise<void> {
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
   });
+  notifyBlobChanged(key);
 }
 
 export async function getBlob(key: string): Promise<Blob | undefined> {
@@ -53,4 +70,5 @@ export async function deleteBlob(key: string): Promise<void> {
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
   });
+  notifyBlobChanged(key);
 }

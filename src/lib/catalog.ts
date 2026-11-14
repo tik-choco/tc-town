@@ -25,6 +25,7 @@ import { signWireFields, verifyWire } from "./wireSign";
 import { ensureDidIdentity } from "../crypto/didIdentity";
 import { buildCharacterExportFile, importExportedCharacters, importWorldSettings } from "./exportImport";
 import { getCharacter, saveCharacter, subscribeCharacters } from "./characterStorage";
+import { isVaultRefresh } from './vault/changeTracker';
 import { getVrmBytesForAvatar, importVrmFile } from "../vrm/library";
 import {
   CATALOG_ROOM_ID,
@@ -260,6 +261,10 @@ subscribeCharacters(() => {
   for (const state of listPublished()) {
     const character = getCharacter(state.characterId);
     if (!character) continue;
+    if (isVaultRefresh()) {
+      markRepublishBaseline(state.characterId, character.updatedAt);
+      continue;
+    }
     if (republishBaseline.get(state.characterId) === character.updatedAt) continue;
     scheduleAutoRepublish(state, character.updatedAt);
   }

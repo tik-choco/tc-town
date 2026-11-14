@@ -10,6 +10,7 @@
 import { type Character, type ChatMessage } from "../types";
 import { requestChatCompletion } from "./llm";
 import { USER_SPEAKER_ID, type ConversationSession } from "./conversation";
+import { evaluationId, trackMutation } from './vault/changeTracker';
 
 // -----------------------------------------------------------------------------
 // Schema (verbatim port of evaluation.py's CONVERSATION_SCHEMA axes)
@@ -140,7 +141,7 @@ function coerceEvaluationRecord(value: unknown): EvaluationRecord | null {
   };
 }
 
-function loadAllEvaluations(): Record<string, EvaluationRecord[]> {
+export function loadAllEvaluations(): Record<string, EvaluationRecord[]> {
   try {
     const raw = localStorage.getItem(EVALUATIONS_KEY);
     if (!raw) return {};
@@ -160,7 +161,9 @@ function loadAllEvaluations(): Record<string, EvaluationRecord[]> {
 
 function persistAllEvaluations(all: Record<string, EvaluationRecord[]>): void {
   try {
-    localStorage.setItem(EVALUATIONS_KEY, JSON.stringify(all));
+    const before = loadAllEvaluations();
+    const items = (groups: Record<string, EvaluationRecord[]>) => Object.entries(groups).flatMap(([owner, records]) => records.map((value) => ({ id: evaluationId(owner, value.id), value, time: value.evaluatedAt })));
+    trackMutation('evaluations', items(before), items(all), { key: EVALUATIONS_KEY, value: JSON.stringify(all) });
   } catch {
     // Storage full / unavailable — non-fatal.
   }

@@ -14,6 +14,7 @@ import type {
   PublishVisibility,
   SignedCatalogWire,
 } from "./catalogTypes";
+import { keyedItems, trackMutation } from './vault/changeTracker';
 
 const PUBLISHED_KEY = "tc-town:catalog-published-v1";
 const DIRECTORY_KEY = "tc-town:catalog-directory-v1";
@@ -74,7 +75,8 @@ function readPublished(): PublishState[] {
 
 function writePublished(states: PublishState[]): void {
   try {
-    localStorage.setItem(PUBLISHED_KEY, JSON.stringify(states));
+    const before = readPublished();
+    trackMutation('published', keyedItems(before, (item) => item.characterId, (item) => item.updatedAt), keyedItems(states, (item) => item.characterId, (item) => item.updatedAt), { key: PUBLISHED_KEY, value: JSON.stringify(states) });
   } catch (error) {
     console.warn("catalogStore: failed to persist published state", error);
   }
@@ -293,7 +295,8 @@ function readProfile(): CatalogProfile {
 
 function writeProfile(profile: CatalogProfile): void {
   try {
-    localStorage.setItem(PROFILE_KEY, JSON.stringify(profile));
+    const before = readProfile();
+    trackMutation('profile', [{ id: 'profile', value: before }], [{ id: 'profile', value: profile }], { key: PROFILE_KEY, value: JSON.stringify(profile) });
   } catch (error) {
     console.warn("catalogStore: failed to persist catalog profile", error);
   }
@@ -329,10 +332,10 @@ export function setCatalogProfile(profile: CatalogProfile): void {
 
 // --- cross-tab sync -------------------------------------------------------------
 
-let storageListenerBound = false;
+let storageListenerWindow: Window | undefined;
 function ensureStorageListener(): void {
-  if (storageListenerBound || typeof window === "undefined") return;
-  storageListenerBound = true;
+  if (typeof window === "undefined" || storageListenerWindow === window) return;
+  storageListenerWindow = window;
   window.addEventListener("storage", (event: StorageEvent) => {
     if (event.key === PUBLISHED_KEY) notifyPublished();
     else if (event.key === DIRECTORY_KEY) notifyDirectory();

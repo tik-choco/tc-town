@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import type { VRM } from '@pixiv/three-vrm'
 import type { Character, ImageAvatar, VrmAvatar } from '../types'
-import { getBlob } from '../lib/idbBlobStore'
+import { getBlob, subscribeBlob } from '../lib/idbBlobStore'
 import { loadVrmForAvatar, disposeVrm } from '../vrm/loader'
 import type { AvatarScene } from '../vrm/stage'
 import { createAvatarScene, mountBustInPool } from '../vrm/stage'
@@ -131,8 +131,15 @@ function Placeholder(props: { size: number; aspect: number; speaking?: boolean; 
   )
 }
 
+function useBlobRevision(key: string): number {
+  const [revision, setRevision] = useState(0)
+  useEffect(() => subscribeBlob(key, () => setRevision((value) => value + 1)), [key])
+  return revision
+}
+
 function ImageAvatarView(props: { avatar: ImageAvatar; size: number; aspect: number; speaking?: boolean; initial: string; shape: AvatarShape; fill?: boolean }) {
   const [url, setUrl] = useState<string | null>(null)
+  const blobRevision = useBlobRevision(props.avatar.blobKey)
 
   useEffect(() => {
     let objectUrl: string | null = null
@@ -149,7 +156,7 @@ function ImageAvatarView(props: { avatar: ImageAvatar; size: number; aspect: num
       if (objectUrl) URL.revokeObjectURL(objectUrl)
       setUrl(null)
     }
-  }, [props.avatar.blobKey])
+  }, [props.avatar.blobKey, blobRevision])
 
   return (
     <div
@@ -181,6 +188,7 @@ function VrmBustView(props: {
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const [ready, setReady] = useState(false)
+  const blobRevision = useBlobRevision(props.avatar.blobKey)
 
   // Latest `speaking` value read by the render loop without re-running the
   // (expensive) load effect on every toggle.
@@ -231,7 +239,7 @@ function VrmBustView(props: {
       if (vrm) disposeVrm(vrm)
       sceneRef.current = null
     }
-  }, [props.avatar.checksum, props.avatar.blobKey, props.framing, characterId])
+  }, [props.avatar.checksum, props.avatar.blobKey, props.framing, characterId, blobRevision])
 
   const interactive = props.interactive && ready
 
