@@ -1,12 +1,20 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { RoomProviderService, decode, encode, EVENT_RAW } from '@tik-choco/mistai';
+import { createRoomConsumers, RoomProviderService, decode, encode, EVENT_RAW } from '@tik-choco/mistai';
 import { emptyLlmConfig, saveLlmConfig } from '@tik-choco/mistai/llm-config';
+vi.mock('@tik-choco/mistai', async importOriginal => {
+  const actual = await importOriginal<typeof import('@tik-choco/mistai')>();
+  return { ...actual, createRoomConsumers: vi.fn(actual.createRoomConsumers) };
+});
 const mock = vi.hoisted(() => ({ init: vi.fn(), join: vi.fn(async (_room: string) => {}), leave: vi.fn(), send: vi.fn(), handler: undefined as undefined | ((event: number, from: string, payload: unknown, room: string) => void) }));
 vi.mock('./mistClient', () => ({ NODE_ID_STORAGE_KEY: 'test-node', getNode: async () => { mock.init(); return { joinRoomAsync: mock.join, leaveRoom: mock.leave, sendMessage: mock.send }; }, subscribeEvent: (handler: typeof mock.handler) => { mock.handler = handler; return () => {}; } }));
-import { rooms } from './network';
+import { nodeScope, rooms } from './network';
 import { requestChatCompletion } from './llm';
 import { loadProviderSettings, saveProviderSettings } from './llmSettings';
 afterEach(() => vi.unstubAllGlobals());
+it('enables room consumer failover by default', () => {
+  expect(createRoomConsumers).toHaveBeenCalledWith(nodeScope, expect.objectContaining({ retry: true }));
+});
+
 it('keeps rooms isolated and carries streaming chat effort through the consumer and provider', async () => {
   const values = new Map<string, string>();
   vi.stubGlobal('localStorage', { getItem: (key: string) => values.get(key) ?? null, setItem: (key: string, value: string) => values.set(key, value) });

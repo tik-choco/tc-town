@@ -13,7 +13,7 @@ export const nodeScope = createSharedNodeScope(() => {
     sendMessage(to, payload, delivery, room) { node.sendMessage(to, payload, delivery, room); },
   } satisfies MistNodeLike;
 });
-export const rooms = createRoomConsumers(nodeScope, { nodeIdStorageKey: NODE_ID_STORAGE_KEY, requestTimeoutMs: 120_000, providerWaitTimeoutMs: 30_000 });
+export const rooms = createRoomConsumers(nodeScope, { nodeIdStorageKey: NODE_ID_STORAGE_KEY, requestTimeoutMs: 120_000, providerWaitTimeoutMs: 30_000, retry: true });
 export function localizeNetworkError(error: unknown, fallback: string): string {
   return formatMistaiError(error, MESSAGES_JA, fallback);
 }
