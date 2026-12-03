@@ -1,3 +1,5 @@
+[日本語](README.md) | [English](README.en.md) | [简体中文](README.zh.md)
+
 # TC Town
 
 VRM対応のキャラクター会話アプリ。自分だけのキャラクターを作り、育て、会話や通話を楽しめる Preact + TypeScript + Vite 製の Web アプリです。
