@@ -1,0 +1,46 @@
+{
+  "ja": {
+    "connecting": "接続中…",
+    "connected": "接続済み",
+    "disconnected": "未接続",
+    "empty": "表示できる公開キャラクターがまだありません。他のユーザーがオフラインか、まだ誰も公開していない可能性があります。後でもう一度確認するか、自分のキャラクターを作って公開してみましょう。",
+    "createCharacter": "キャラクターを作る",
+    "joinError": "ひろばに接続できなかったため、公開キャラクターの一覧を更新できません。ネット接続を確認して、再接続してください。",
+    "reconnect": "再接続",
+    "importError": "キャラクターを取り込めませんでした。共有したユーザーがオフラインか、共有リンクが無効な可能性があります。時間をおいて再試行するか、共有リンクを確認してください。",
+    "invalidShareLink": "有効な共有リンクまたはCIDを入力してください。"
+  },
+  "en": {
+    "connecting": "Connecting…",
+    "connected": "Connected",
+    "disconnected": "Disconnected",
+    "empty": "No shared characters are available yet. Other users may be offline, or nobody may have shared a character yet. Check back later or create and share your own character.",
+    "createCharacter": "Create a character",
+    "joinError": "Couldn’t connect to the catalog, so the shared character list can’t refresh. Check your internet connection and reconnect.",
+    "reconnect": "Reconnect",
+    "importError": "Couldn’t import the character. The person who shared it may be offline, or the share link may be invalid. Try again later or check the link.",
+    "invalidShareLink": "Enter a valid share link or CID."
+  },
+  "zh-CN": {
+    "connecting": "正在连接…",
+    "connected": "已连接",
+    "disconnected": "未连接",
+    "empty": "目前没有可查看的共享角色。其他用户可能不在线，或者还没有人分享角色。你可以稍后再来看看，也可以创建并分享自己的角色。",
+    "createCharacter": "创建角色",
+    "joinError": "无法连接到角色广场，因此无法刷新共享角色列表。请检查网络连接，然后重新连接。",
+    "reconnect": "重新连接",
+    "importError": "无法导入角色。分享者可能不在线，或者分享链接无效。请稍后重试，或检查链接。",
+    "invalidShareLink": "请输入有效的分享链接或 CID。"
+  },
+  "zh-TW": {
+    "connecting": "正在連線…",
+    "connected": "已連線",
+    "disconnected": "未連線",
+    "empty": "目前沒有可查看的共享角色。其他使用者可能不在線上，或者還沒有人分享角色。你可以稍後再來看看，也可以建立並分享自己的角色。",
+    "createCharacter": "建立角色",
+    "joinError": "無法連線至角色廣場，因此無法重新整理共享角色清單。請檢查網路連線，然後重新連線。",
+    "reconnect": "重新連線",
+    "importError": "無法匯入角色。分享者可能不在線上，或者分享連結無效。請稍後再試，或檢查連結。",
+    "invalidShareLink": "請輸入有效的分享連結或 CID。"
+  }
+}

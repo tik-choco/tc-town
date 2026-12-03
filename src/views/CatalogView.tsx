@@ -28,6 +28,8 @@ import { ensureDidIdentity } from "../crypto/didIdentity";
 import { requestNavigate } from "../lib/navigation";
 import { setPendingChatCharacterId } from "./ChatView";
 import { PlazaStage } from "./PlazaStage";
+import { useAppSettings } from "../hooks/useAppSettings";
+import catalogMessages from "../i18n/catalog.json";
 import "../styles/catalog.css";
 
 // --- deep-link handoff ---------------------------------------------------------
@@ -73,9 +75,10 @@ function goToChat(characterId: string) {
 
 /** ひろば (public character catalog): browse + import what others have published, import via a share link, and set the display name shown on my own published characters. */
 export function CatalogView() {
+  const { language } = useAppSettings();
+  const messages = catalogMessages[language];
   const [entries, setEntries] = useState<CatalogEntry[]>(() => listCatalogEntries());
   const [connectStatus, setConnectStatus] = useState<ConnectStatus>("connecting");
-  const [connectError, setConnectError] = useState<string | null>(null);
   // Set by beginConnect() each time it (re)starts an attempt; the effect
   // cleanup calls whichever one is current so a reconnect click that's still
   // in flight when the view unmounts doesn't clobber state after unmount.
@@ -122,15 +125,12 @@ export function CatalogView() {
       cancelled = true;
     };
     setConnectStatus("connecting");
-    setConnectError(null);
     connectCatalog()
       .then(() => {
         if (!cancelled) setConnectStatus("connected");
       })
-      .catch((error) => {
-        if (cancelled) return;
-        setConnectStatus("error");
-        setConnectError(error instanceof Error ? error.message : String(error));
+      .catch(() => {
+        if (!cancelled) setConnectStatus("error");
       });
   }
 
@@ -241,10 +241,10 @@ export function CatalogView() {
         text: `「${result.name}」を取り込みました${note}`,
         characterId: result.characterId,
       });
-    } catch (error) {
+    } catch {
       setEntryMessage({
         entryId: entry.entryId,
-        text: error instanceof Error ? error.message : String(error),
+        text: messages.importError,
         error: true,
       });
     } finally {
@@ -262,8 +262,8 @@ export function CatalogView() {
         text: `「${result.name}」を取り込みました${note}`,
         characterId: result.characterId,
       });
-    } catch (error) {
-      setShareMessage({ text: error instanceof Error ? error.message : String(error), error: true });
+    } catch {
+      setShareMessage({ text: messages.importError, error: true });
     } finally {
       setShareBusy(false);
     }
@@ -273,7 +273,7 @@ export function CatalogView() {
     if (shareBusy) return;
     const cid = parseCatalogShareInput(shareInput);
     if (!cid) {
-      setShareMessage({ text: "共有リンクまたはCIDを正しく入力してください。", error: true });
+      setShareMessage({ text: messages.invalidShareLink, error: true });
       return;
     }
     void runShareImport(cid);
@@ -295,22 +295,19 @@ export function CatalogView() {
           {connectStatus === "connecting" && (
             <>
               <RefreshCw size={13} class="cat-spin-icon" />
-              接続中...
+              {messages.connecting}
             </>
           )}
-          {connectStatus === "connected" && "接続済み"}
-          {connectStatus === "error" && "未接続"}
+          {connectStatus === "connected" && messages.connected}
+          {connectStatus === "error" && messages.disconnected}
         </span>
       </header>
       {connectStatus === "error" && (
         <div class="cat-conn-error">
-          <p class="cat-status cat-status-error">
-            ひろばへの接続に失敗しました{connectError ? `: ${connectError}` : ""}
-            （オフラインの可能性があります。公開キャラの一覧は更新されません）
-          </p>
+          <p class="cat-status cat-status-error" role="alert">{messages.joinError}</p>
           <button class="cat-btn cat-btn-tonal cat-reconnect-btn" type="button" onClick={handleReconnect}>
             <RefreshCw size={13} />
-            再接続
+            {messages.reconnect}
           </button>
         </div>
       )}
@@ -325,11 +322,11 @@ export function CatalogView() {
         {entries.length === 0 ? (
           <div class="cat-empty-state">
             <Trees size={24} />
-            <p class="cat-empty">
-              {connectStatus === "connecting"
-                ? "接続中..."
-                : "まだ公開キャラがいません。最初の1体を公開してみませんか？"}
-            </p>
+            {connectStatus !== "error" && (
+              <p class="cat-empty">
+                {connectStatus === "connecting" ? messages.connecting : messages.empty}
+              </p>
+            )}
             {connectStatus !== "connecting" && (
               <button
                 class="cat-btn cat-btn-tonal"
@@ -337,7 +334,7 @@ export function CatalogView() {
                 onClick={() => requestNavigate("characters")}
               >
                 <UserPlus size={14} />
-                キャラクターを作る
+                {messages.createCharacter}
               </button>
             )}
           </div>
