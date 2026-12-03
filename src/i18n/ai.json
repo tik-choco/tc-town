@@ -1,5 +1,7 @@
 {
   "en": {
+    "storagePersistent": "Browser storage is persistent.",
+    "storageNotPersistent": "Browser storage is not persistent. Export a backup to protect your local data.",
     "chatNeedsCharacter": "Create a character to start a conversation.",
     "settings": "Settings",
     "characters": "Characters",
@@ -49,6 +51,8 @@
     "emptyResponse": "The provider returned an empty response."
   },
   "ja": {
+    "storagePersistent": "ブラウザーのストレージは永続化されています。",
+    "storageNotPersistent": "ブラウザーのストレージは永続化されていません。ローカルデータを守るため、バックアップをエクスポートしてください。",
     "chatNeedsCharacter": "会話を始めるには、キャラクターを作成してください。",
     "settings": "設定",
     "characters": "キャラクター",
@@ -98,6 +102,8 @@
     "emptyResponse": "プロバイダーから空の応答が返されました。"
   },
   "zh-CN": {
+    "storagePersistent": "浏览器存储已启用持久化。",
+    "storageNotPersistent": "浏览器存储未启用持久化。请导出备份以保护本地数据。",
     "chatNeedsCharacter": "创建一个角色即可开始对话。",
     "settings": "设置",
     "characters": "角色",
@@ -147,6 +153,8 @@
     "emptyResponse": "提供方返回了空响应。"
   },
   "zh-TW": {
+    "storagePersistent": "瀏覽器儲存空間已啟用持久化。",
+    "storageNotPersistent": "瀏覽器儲存空間未啟用持久化。請匯出備份以保護本機資料。",
     "chatNeedsCharacter": "建立一個角色即可開始對話。",
     "settings": "設定",
     "characters": "角色",

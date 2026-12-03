@@ -5,6 +5,7 @@ import { VaultPanel } from '@tik-choco/mistvault/preact';
 import { useAppSettings } from '../hooks/useAppSettings';
 import { LANGUAGES, type Language, type Theme } from '../lib/appSettings';
 import { requestOnboarding } from '../lib/onboarding';
+import { isStoragePersistent } from '../lib/storagePersistence';
 import { EXPRESSION_MODES, TASK_IDS, loadProviderSettings, localSettingsAdapter, saveProviderSettings, subscribeProviderSettings, type ProviderSettings } from '../lib/llmSettings';
 import { getExpressionFeatureStatus, subscribeExpressionFeatureStatus } from '../lib/emotionClassifier';
 import { aiMessages } from '../i18n/ai';
@@ -21,6 +22,8 @@ export function SettingsView() {
     const old = localStorage.getItem('tc-town:settings-tab');
     return old === 'appearance' || old === 'vault' || old === 'onboarding' ? old : 'ai';
   });
+  const [storagePersistent, setStoragePersistent] = useState<boolean>();
+  useEffect(() => { void isStoragePersistent().then(setStoragePersistent); }, []);
   const [pendingLink, setPendingLink] = useState(hasPendingVaultLink);
   const [settings, setSettings] = useState(loadProviderSettings);
   const [expression, setExpression] = useState(getExpressionFeatureStatus);
@@ -39,6 +42,9 @@ export function SettingsView() {
     <div class="tc-settings-tabs" role="tablist">
       {(['appearance', 'ai', 'vault', 'onboarding'] as const).map(id => <button type="button" role="tab" aria-selected={section === id} class={section === id ? 'tc-settings-tab tc-settings-tab--active' : 'tc-settings-tab'} onClick={() => { setSection(id); localStorage.setItem('tc-town:settings-tab', id); }}>{id === 'vault' ? vaultMessage(language, 'title') : t[id]}</button>)}
     </div>
+    {storagePersistent !== undefined && <p class="tc-hint" role="status">
+      {storagePersistent ? t.storagePersistent : t.storageNotPersistent}
+    </p>}
     {section === 'appearance' && <section class="tc-settings-section" role="tabpanel">
       <label class="tc-field"><span>{t.theme}</span><select value={theme} onChange={e => setTheme(e.currentTarget.value as Theme)}>{(['light', 'dark', 'system'] as const).map(value => <option value={value}>{t[value]}</option>)}</select></label>
       <label class="tc-field"><span>{t.language}</span><select value={language} onChange={e => setLanguage(e.currentTarget.value as Language)}>{LANGUAGES.map(value => <option value={value}>{{ ja: '日本語', en: 'English', 'zh-CN': '简体中文', 'zh-TW': '繁體中文' }[value]}</option>)}</select></label>

@@ -15,6 +15,7 @@ import {
   type CharacterSheet,
 } from "../types";
 import { deleteBlob } from "./idbBlobStore";
+import { requestStoragePersistence } from "./storagePersistence";
 import type { WorldSetting } from "./worlds";
 import { characterItems, isVaultRefresh, trackMutation, wasVaultApply, withVaultRefresh } from "./vault/changeTracker";
 
@@ -171,7 +172,7 @@ export function saveCharacter(character: Character): void {
   } else {
     all[index] = next;
   }
-  writeAll(all);
+  if (writeAll(all)) requestStoragePersistence();
 }
 
 export function deleteCharacter(id: string): void {
@@ -214,7 +215,7 @@ export function createCharacter(name: string): Character {
   };
   const all = readAll();
   all.push(character);
-  writeAll(all);
+  if (writeAll(all)) requestStoragePersistence();
   return character;
 }
 

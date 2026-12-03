@@ -7,6 +7,7 @@
 // cross-app identity (also referenced by VrmAvatar in types.ts).
 
 import { getBlob } from '../lib/idbBlobStore'
+import { requestStoragePersistence } from '../lib/storagePersistence'
 import { prepareDeletion, readMetadata, signalVaultChange, touchRecord } from '../lib/vault/changeTracker'
 import { PENDING_MODELS_KEY, pendingVrmModels, type VaultVrmModel } from '../lib/vault/vrmModels'
 import { writeStorage } from '../lib/vault/storageTransaction'
@@ -149,7 +150,10 @@ export async function importVrmFile(file: File): Promise<VrmModelInfo> {
   const checksum = await checksumOf(bytes)
 
   const existing = (await getAllRecords()).find((record) => record.checksum === checksum)
-  if (existing) return toInfo(existing)
+  if (existing) {
+    requestStoragePersistence()
+    return toInfo(existing)
+  }
 
   const now = new Date().toISOString()
   const record: FileRecord = {
@@ -177,6 +181,7 @@ export async function importVrmFile(file: File): Promise<VrmModelInfo> {
   } finally {
     db.close()
   }
+  requestStoragePersistence()
   touchRecord('vrmModels', record.id)
   notifyVrmModelsChanged()
   return toInfo(record)
