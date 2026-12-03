@@ -980,5 +980,14 @@
 
   .cv-main {
     width: 100%;
+    flex: 1 0 auto;
+  }
+
+  .cv-editor-grid {
+    height: auto;
+  }
+
+  .cv-panel-actions {
+    max-width: 100%;
   }
 }
