@@ -8,7 +8,7 @@
   /* Text hierarchy: --text-h strong, --text body, --text-subtle faint. */
   --text: #5b616e;
   --text-h: #1a1d23;
-  --text-subtle: #8a909c;
+  --text-subtle: #697180;
 
   /* Surfaces & structure */
   --bg: #ffffff;
@@ -23,9 +23,9 @@
   --surface-hover: #eef1f6;
 
   /* Brand accent (teal) */
-  --accent: #0d9488;
-  --accent-hover: #0b8177;
-  --accent-active: #0a726a;
+  --accent: #0b736b;
+  --accent-hover: #0a685f;
+  --accent-active: #095e56;
   --accent-bg: rgba(13, 148, 136, 0.1);
   --accent-bg-strong: rgba(13, 148, 136, 0.16);
   --accent-border: rgba(13, 148, 136, 0.35);
@@ -126,7 +126,7 @@
 
   --text: #a2a8b3;
   --text-h: #e8eaed;
-  --text-subtle: #757b86;
+  --text-subtle: #8a909c;
 
   --bg: #14161b;
   --bg-alt: #0e1015;
@@ -167,7 +167,7 @@
 
     --text: #a2a8b3;
     --text-h: #e8eaed;
-    --text-subtle: #757b86;
+    --text-subtle: #8a909c;
 
     --bg: #14161b;
     --bg-alt: #0e1015;
