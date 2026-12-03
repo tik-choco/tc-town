@@ -26,7 +26,6 @@ vi.mock("@tik-choco/mistai/preact", async (importOriginal) => ({
   useRoomProviders: () => {},
   useLlmConfig: () => ({ config: { providers: [] } }),
 }));
-vi.mock("./PlazaStage", () => ({ PlazaStage: () => null }));
 vi.mock("../lib/llm", async (importOriginal) => ({
   ...await importOriginal<typeof import("../lib/llm")>(),
   requestChatCompletion: vi.fn(),
@@ -123,6 +122,33 @@ it.each([
   expect(listCharacters().map(({ sheet }) => sheet.name)).toEqual(["Local character"]);
   expect(screen.getByRole("button", { name: /Local character/ }).classList.contains("is-active")).toBe(true);
   expect(requestChatCompletion).not.toHaveBeenCalled();
+});
+
+it.each([
+  ["ja", "ひろば", "ひろばの様子", "メンバー入れ替え", "みんなのキャラ", "共有リンクから取り込み", "公開プロフィール"],
+  ["en", "Plaza", "Plaza activity", "Swap members", "Community characters", "Import from a share link", "Public profile"],
+  ["zh-CN", "广场", "广场动态", "更换成员", "大家的角色", "从分享链接导入", "公开资料"],
+] as const)("shows first-visit Plaza labels and actions in %s", async (
+  language, title, activity, swap, directory, importLabel, profile,
+) => {
+  expect(listCharacters()).toEqual([]);
+  saveAppSettings({ language, theme: "light" });
+  vi.mocked(connectCatalog).mockResolvedValue(undefined);
+
+  render(<AppSettingsProvider><App /></AppSettingsProvider>);
+  fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: firstRunMessages[language].close }));
+
+  const main = within(screen.getByRole("main"));
+  expect(document.documentElement.lang).toBe(language);
+  expect(await main.findByText(messages[language].connected)).toBeTruthy();
+  expect(main.getByRole("heading", { level: 2, name: title })).toBeTruthy();
+  expect(main.getByRole("heading", { level: 3, name: activity })).toBeTruthy();
+  expect(main.getByRole("heading", { level: 3, name: directory })).toBeTruthy();
+  expect(main.getByRole("button", { name: swap }).getAttribute("title")).toBe(swap);
+  expect(main.getByText(importLabel).closest("summary")).toBeTruthy();
+  expect(main.getByText(profile).closest("summary")).toBeTruthy();
+  expect(main.getByRole("button", { name: messages[language].sampleAction })).toBeTruthy();
+  expect(main.getAllByRole("button", { name: messages[language].createCharacter }).length).toBeGreaterThan(0);
 });
 
 describe.each(["plaza", "guide"] as const)("sample conversation from the %s", (entry) => {

@@ -1,5 +1,11 @@
 {
   "ja": {
+    "title": "ひろば",
+    "activity": "ひろばの様子",
+    "shuffleMembers": "メンバー入れ替え",
+    "directory": "みんなのキャラ",
+    "importFromShareLink": "共有リンクから取り込み",
+    "publicProfile": "公開プロフィール",
     "connecting": "接続中…",
     "connected": "接続済み",
     "disconnected": "未接続",
@@ -18,6 +24,12 @@
     "sampleFountainResponse": "ミナ：噴水なら広場の真ん中だよ。一緒に行こう！"
   },
   "en": {
+    "title": "Plaza",
+    "activity": "Plaza activity",
+    "shuffleMembers": "Swap members",
+    "directory": "Community characters",
+    "importFromShareLink": "Import from a share link",
+    "publicProfile": "Public profile",
     "connecting": "Connecting…",
     "connected": "Connected",
     "disconnected": "Disconnected",
@@ -36,6 +48,12 @@
     "sampleFountainResponse": "Mina: The fountain is in the middle of the plaza. Let’s go together!"
   },
   "zh-CN": {
+    "title": "广场",
+    "activity": "广场动态",
+    "shuffleMembers": "更换成员",
+    "directory": "大家的角色",
+    "importFromShareLink": "从分享链接导入",
+    "publicProfile": "公开资料",
     "connecting": "正在连接…",
     "connected": "已连接",
     "disconnected": "未连接",
@@ -54,6 +72,12 @@
     "sampleFountainResponse": "米娜：喷泉就在广场中央。我们一起去吧！"
   },
   "zh-TW": {
+    "title": "廣場",
+    "activity": "廣場動態",
+    "shuffleMembers": "更換成員",
+    "directory": "大家的角色",
+    "importFromShareLink": "從分享連結匯入",
+    "publicProfile": "公開個人資料",
     "connecting": "正在連線…",
     "connected": "已連線",
     "disconnected": "未連線",

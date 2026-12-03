@@ -319,7 +319,7 @@ export function CatalogView({ openSample, onSampleOpened }: {
       <header class="cat-page-head">
         <div class="cat-page-title">
           <Trees size={22} />
-          <h2>ひろば</h2>
+          <h2>{messages.title}</h2>
         </div>
         {importedIds.size === 0 && (
           <div class="cat-first-character">
@@ -383,7 +383,7 @@ export function CatalogView({ openSample, onSampleOpened }: {
 
       <section class="cat-panel cat-directory">
         <div class="cat-panel-head">
-          <h3>みんなのキャラ</h3>
+          <h3>{messages.directory}</h3>
         </div>
 
         {entries.length === 0 ? (
@@ -501,7 +501,7 @@ export function CatalogView({ openSample, onSampleOpened }: {
         }}
       >
         <summary class="cat-collapsible-summary">
-          <span class="cat-label">共有リンクから取り込み</span>
+          <span class="cat-label">{messages.importFromShareLink}</span>
           <ChevronDown size={16} class="cat-collapsible-chevron" />
         </summary>
         <div class="cat-collapsible-body">
@@ -547,7 +547,7 @@ export function CatalogView({ openSample, onSampleOpened }: {
 
       <details class="cat-panel cat-collapsible">
         <summary class="cat-collapsible-summary">
-          <span class="cat-label">公開プロフィール</span>
+          <span class="cat-label">{messages.publicProfile}</span>
           <ChevronDown size={16} class="cat-collapsible-chevron" />
         </summary>
         <div class="cat-collapsible-body">

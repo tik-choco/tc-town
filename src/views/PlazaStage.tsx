@@ -21,6 +21,7 @@ import {
   type PlazaTalkHandle,
 } from "../lib/plaza";
 import { aiMessages } from "../i18n/ai";
+import catalogMessages from "../i18n/catalog.json";
 import { loadAppSettings } from "../lib/appSettings";
 import { CharacterAvatar } from "../components/CharacterAvatar";
 import { emptyCharacterSheet, DEFAULT_LLM_PROFILE_ID, type Character } from "../types";
@@ -159,7 +160,9 @@ export function PlazaStage() {
   }
 
   const llmReady = hasConfiguredLlmProfile();
-  const messages = aiMessages(loadAppSettings().language);
+  const { language } = loadAppSettings();
+  const messages = aiMessages(language);
+  const catalog = catalogMessages[language];
   const characterGuidance = !loadingActors && actors.length < 2 && (
     <div class="cat-empty-state">
       <Trees size={22} />
@@ -178,7 +181,7 @@ export function PlazaStage() {
   return (
     <section class="cat-panel cat-plaza">
       <div class="cat-plaza-head">
-        <h3>ひろばの様子</h3>
+        <h3>{catalog.activity}</h3>
         <div class="cat-plaza-controls">
           {(talking || (phase === "ended" && turnCount > 0)) && (
             // Small, ambient turn-progress dots rather than a "3/8" counter —
@@ -252,11 +255,11 @@ export function PlazaStage() {
             class="cat-btn"
             type="button"
             disabled={loadingActors}
-            title="メンバー入れ替え"
+            title={catalog.shuffleMembers}
             onClick={handleShuffle}
           >
             <Shuffle size={14} />
-            メンバー入れ替え
+            {catalog.shuffleMembers}
           </button>
         </div>
       </div>
