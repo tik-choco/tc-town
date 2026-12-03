@@ -74,10 +74,23 @@ function goToChat(characterId: string) {
 }
 
 /** ひろば (public character catalog): browse + import what others have published, import via a share link, and set the display name shown on my own published characters. */
-export function CatalogView() {
+export function CatalogView({ openSample, onSampleOpened }: {
+  openSample?: boolean;
+  onSampleOpened?: () => void;
+}) {
   const { language } = useAppSettings();
   const messages = catalogMessages[language];
   const [sampleOpen, setSampleOpen] = useState(false);
+  const firstReplyRef = useRef<HTMLButtonElement>(null);
+  const showSample = sampleOpen || !!openSample;
+
+  useEffect(() => {
+    if (!openSample) return;
+    setSampleOpen(true);
+    firstReplyRef.current?.focus();
+    onSampleOpened?.();
+  }, [openSample, onSampleOpened]);
+
   const [sampleReply, setSampleReply] = useState<"garden" | "fountain" | null>(null);
   const [entries, setEntries] = useState<CatalogEntry[]>(() => listCatalogEntries());
   const [connectStatus, setConnectStatus] = useState<ConnectStatus>("connecting");
@@ -310,7 +323,7 @@ export function CatalogView() {
             <button
               class="cat-btn cat-btn-tonal"
               type="button"
-              aria-expanded={sampleOpen}
+              aria-expanded={showSample}
               onClick={() => setSampleOpen(!sampleOpen)}
             >
               {messages.sampleAction}
@@ -328,11 +341,11 @@ export function CatalogView() {
           {connectStatus === "error" && messages.disconnected}
         </span>
       </header>
-      {importedIds.size === 0 && sampleOpen && (
+      {showSample && (
         <section class="cat-panel" aria-label={messages.sampleAction}>
           <p>{messages.sampleGreeting}</p>
           <div class="cat-first-character">
-            <button class="cat-btn cat-btn-tonal" type="button" aria-pressed={sampleReply === "garden"} onClick={() => setSampleReply("garden")}>
+            <button ref={firstReplyRef} class="cat-btn cat-btn-tonal" type="button" aria-pressed={sampleReply === "garden"} onClick={() => setSampleReply("garden")}>
               {messages.sampleGardenReply}
             </button>
             <button class="cat-btn cat-btn-tonal" type="button" aria-pressed={sampleReply === "fountain"} onClick={() => setSampleReply("fountain")}>

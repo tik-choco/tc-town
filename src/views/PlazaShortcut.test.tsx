@@ -100,6 +100,29 @@ it.each(LANGUAGES)("runs the sample conversation offline in %s", async (language
   await waitFor(() => expect(document.activeElement).toBe(name));
 });
 
+it.each(LANGUAGES)("opens the sample conversation from the welcome guide in %s", async (language) => {
+  expect(localStorage.length).toBe(0);
+  if (language !== "ja") saveAppSettings({ language, theme: "light" });
+  vi.mocked(connectCatalog).mockRejectedValue(new Error("offline"));
+
+  render(<AppSettingsProvider><App /></AppSettingsProvider>);
+  const copy = messages[language];
+  const guide = screen.getByRole("dialog");
+  const action = within(guide).getByRole("button", { name: copy.sampleAction });
+  expect(action.tabIndex).toBe(0);
+  action.focus();
+  fireEvent.click(action);
+
+  expect(screen.queryByRole("dialog")).toBeNull();
+  const sample = within(screen.getByRole("region", { name: copy.sampleAction }));
+  const reply = sample.getByRole("button", { name: copy.sampleGardenReply });
+  await waitFor(() => expect(document.activeElement).toBe(reply));
+  fireEvent.click(reply);
+  expect(sample.getByRole("status").textContent).toBe(copy.sampleGardenResponse);
+  expect(requestChatCompletion).not.toHaveBeenCalled();
+  expect(listCharacters()).toEqual([]);
+});
+
 it("keeps a catalog share link recoverable until import succeeds", async () => {
   history.replaceState(null, "", "/town/?lang=ja#catalog=local-share");
   vi.mocked(connectCatalog).mockReturnValue(new Promise(() => {}));

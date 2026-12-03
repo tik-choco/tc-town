@@ -14,6 +14,7 @@ import {
 import { LlmSettings } from '@tik-choco/mistai/preact';
 import { useAppSettings } from '../hooks/useAppSettings';
 import { localSettingsAdapter, TASK_IDS } from '../lib/llmSettings';
+import catalogMessages from "../i18n/catalog.json";
 import { aiMessages } from '../i18n/ai';
 import { createCharacter } from '../lib/characterStorage';
 import "../styles/onboarding.css";
@@ -29,7 +30,7 @@ function inputValue(event: Event): string {
   return (event.target as HTMLInputElement).value;
 }
 
-export function Onboarding(props: { onClose: () => void; trigger?: HTMLElement }) {
+export function Onboarding(props: { onClose: () => void; onTrySample: () => void; trigger?: HTMLElement }) {
   const [step, setStep] = useState(0);
   const titleId = useId();
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -195,10 +196,15 @@ export function Onboarding(props: { onClose: () => void; trigger?: HTMLElement }
             </button>
           )}
           {step === 0 && (
-            <button class="ob-btn ob-btn-accent" type="button" onClick={() => setStep(1)}>
-              はじめる
-              <ArrowRight size={16} />
-            </button>
+            <>
+              <button class="ob-btn" type="button" onClick={props.onTrySample}>
+                {catalogMessages[language].sampleAction}
+              </button>
+              <button class="ob-btn ob-btn-accent" type="button" onClick={() => setStep(1)}>
+                はじめる
+                <ArrowRight size={16} />
+              </button>
+            </>
           )}
           {step === 1 && (
             <button class="ob-btn ob-btn-accent" type="button" onClick={() => setStep(2)}>

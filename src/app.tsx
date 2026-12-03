@@ -80,9 +80,17 @@ export function App() {
   )
   useEffect(() => subscribeOnboardingRequests((trigger) => setOnboarding({ trigger })), [])
 
+  const [openSample, setOpenSample] = useState(false)
+
   function closeOnboarding() {
     markOnboardingDone()
     setOnboarding(null)
+  }
+
+  function trySampleConversation() {
+    closeOnboarding()
+    setNavigation({ view: 'catalog', focusCharacterName: false })
+    setOpenSample(true)
   }
 
   return (
@@ -117,11 +125,11 @@ export function App() {
           {view === 'worlds' && <WorldsView />}
           {view === 'chat' && <ChatView />}
           {view === 'voice' && <VoiceView />}
-          {view === 'catalog' && <CatalogView />}
+          {view === 'catalog' && <CatalogView openSample={openSample} onSampleOpened={() => setOpenSample(false)} />}
           {view === 'settings' && <SettingsView />}
         </div>
       </main>
-      {onboarding && <Onboarding onClose={closeOnboarding} trigger={onboarding.trigger} />}
+      {onboarding && <Onboarding onClose={closeOnboarding} onTrySample={trySampleConversation} trigger={onboarding.trigger} />}
     </div>
   )
 }

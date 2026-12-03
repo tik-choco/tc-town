@@ -6,10 +6,10 @@ TC Town is a web app for conversations with characters and supports VRM avatars.
 
 ## 30-second quick start
 
-When you first open TC Town, close the welcome guide to see the plaza, labeled **ひろば**. Pick either option.
+When you first open TC Town, pick either option.
 
-- Click **Try a sample conversation**, then choose a reply to talk to Mina.
-- Click **Create a character**, enter a name, and press Enter.
+- In the welcome guide, click **Try a sample conversation**, then choose a reply to talk to Mina.
+- Close the welcome guide and click **Create a character** in the plaza. Enter a name and press Enter.
 
 Both options work without setting up a model or connecting to the plaza.
 
