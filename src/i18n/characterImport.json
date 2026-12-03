@@ -1,0 +1,38 @@
+{
+  "ja": {
+    "importJson": "JSONをインポート",
+    "importing": "読み込み中…",
+    "invalidJson": "ファイルを読み込めませんでした。TC Townからエクスポートした有効なJSONファイルを選んでください。",
+    "jsonImportFailed": "キャラクターのインポートを完了できませんでした。ファイルを再度エクスポートしてからお試しください。",
+    "invalidVrm": "有効なVRMモデルではありません。別の.vrmファイルを選んでください。",
+    "vrmImportFailed": "VRMモデルを読み込めませんでした。ファイルが開けることを確認して、もう一度お試しください。",
+    "importVrm": "VRMをインポート"
+  },
+  "en": {
+    "importJson": "Import JSON",
+    "importing": "Importing…",
+    "invalidJson": "Could not read this file. Choose a valid JSON file exported from TC Town.",
+    "jsonImportFailed": "Could not finish importing characters. Export a fresh copy of the file and try again.",
+    "invalidVrm": "This file is not a valid VRM model. Choose another .vrm file.",
+    "vrmImportFailed": "Could not import the VRM model. Check that the file can be opened and try again.",
+    "importVrm": "Import VRM"
+  },
+  "zh-CN": {
+    "importJson": "导入 JSON",
+    "importing": "正在导入…",
+    "invalidJson": "无法读取此文件。请选择从 TC Town 导出的有效 JSON 文件。",
+    "jsonImportFailed": "无法完成角色导入。请重新导出文件后再试。",
+    "invalidVrm": "此文件不是有效的 VRM 模型。请选择其他 .vrm 文件。",
+    "vrmImportFailed": "无法导入 VRM 模型。请确认文件可以打开，然后重试。",
+    "importVrm": "导入 VRM"
+  },
+  "zh-TW": {
+    "importJson": "匯入 JSON",
+    "importing": "正在匯入…",
+    "invalidJson": "無法讀取此檔案。請選擇從 TC Town 匯出的有效 JSON 檔案。",
+    "jsonImportFailed": "無法完成角色匯入。請重新匯出檔案後再試。",
+    "invalidVrm": "此檔案不是有效的 VRM 模型。請選擇其他 .vrm 檔案。",
+    "vrmImportFailed": "無法匯入 VRM 模型。請確認檔案可以開啟，然後再試一次。",
+    "importVrm": "匯入 VRM"
+  }
+}

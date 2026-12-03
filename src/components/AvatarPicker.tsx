@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { X } from 'lucide-preact'
+import importMessages from '../i18n/characterImport.json'
+import type { Language } from '../lib/appSettings'
 import type { Avatar } from '../types'
 import { putBlob, deleteBlob } from '../lib/idbBlobStore'
 import { listVrmModels, importVrmFile, deleteVrmModel, VRM_LIBRARY_EVENT_KEY, type VrmModelInfo } from '../vrm/library'
@@ -7,8 +9,9 @@ import '../styles/avatar.css'
 
 // Avatar chooser mounted by the character editor. Lets the user either upload
 // an image (stored in idbBlobStore) or pick / import a VRM model from the
-// shared library (schema-compatible with tc-vrm-viewer). UI text is Japanese.
-export function AvatarPicker(props: { avatar: Avatar | null; onChange: (avatar: Avatar | null) => void }) {
+// shared library (schema-compatible with tc-vrm-viewer).
+export function AvatarPicker(props: { language: Language; avatar: Avatar | null; onChange: (avatar: Avatar | null) => void }) {
+  const imports = importMessages[props.language]
   const [tab, setTab] = useState<'image' | 'vrm'>(props.avatar?.kind === 'vrm' ? 'vrm' : 'image')
   const [models, setModels] = useState<VrmModelInfo[]>([])
   const [busy, setBusy] = useState(false)
@@ -55,11 +58,15 @@ export function AvatarPicker(props: { avatar: Avatar | null; onChange: (avatar: 
     setError(null)
     setBusy(true)
     try {
+      if (!await hasVrmManifest(file)) {
+        setError(imports.invalidVrm)
+        return
+      }
       const info = await importVrmFile(file)
       refreshModels()
       selectModel(info)
     } catch {
-      setError('VRMの読み込みに失敗しました')
+      setError(imports.vrmImportFailed)
     } finally {
       setBusy(false)
     }
@@ -122,7 +129,7 @@ export function AvatarPicker(props: { avatar: Avatar | null; onChange: (avatar: 
         </button>
       </div>
 
-      {error && <p class="tc-avatar-picker__error">{error}</p>}
+      {error && <p class="tc-avatar-picker__error" role="alert">{error}</p>}
 
       {tab === 'image' ? (
         <div class="tc-avatar-picker__panel">
@@ -157,7 +164,7 @@ export function AvatarPicker(props: { avatar: Avatar | null; onChange: (avatar: 
               disabled={busy}
               onClick={() => vrmInputRef.current?.click()}
             >
-              VRMをインポート
+              {busy ? imports.importing : imports.importVrm}
             </button>
           </div>
           <input
@@ -205,6 +212,26 @@ export function AvatarPicker(props: { avatar: Avatar | null; onChange: (avatar: 
       )}
     </div>
   )
+}
+
+// A VRM is a GLB with a VRM extension in its JSON chunk.
+async function hasVrmManifest(file: File): Promise<boolean> {
+  const header = new DataView(await file.slice(0, 20).arrayBuffer())
+  if (header.byteLength < 20 ||
+      header.getUint32(0, true) !== 0x46546c67 || // glTF
+      header.getUint32(4, true) !== 2 ||
+      header.getUint32(8, true) !== file.size ||
+      header.getUint32(16, true) !== 0x4e4f534a) return false // JSON
+
+  const end = 20 + header.getUint32(12, true)
+  if (end > file.size) return false
+  const json = await file.slice(20, end).text()
+  try {
+    const extensions = JSON.parse(json)?.extensions
+    return Boolean(extensions?.VRM || extensions?.VRMC_vrm)
+  } catch {
+    return false
+  }
 }
 
 function formatBytes(bytes: number): string {

@@ -59,6 +59,7 @@ import { rooms } from '../lib/network';
 import { localSettingsAdapter, loadProviderSettings } from '../lib/llmSettings';
 import { useAppSettings } from '../hooks/useAppSettings';
 import { aiMessages } from '../i18n/ai';
+import importMessages from "../i18n/characterImport.json";
 import firstRunMessages from "../i18n/firstRun.json";
 import "../styles/characters.css";
 
@@ -115,6 +116,7 @@ function markPublishPromptDismissed(characterId: string): void {
 export function CharactersView() {
   const { language } = useAppSettings();
   const firstRun = firstRunMessages[language];
+  const imports = importMessages[language];
   const t = aiMessages(language);
   const [characters, setCharacters] = useState<Character[]>(() => listCharacters());
   const [selectedId, setSelectedId] = useState<string | null>(() => listCharacters()[0]?.id ?? null);
@@ -140,7 +142,7 @@ export function CharactersView() {
   const [exportError, setExportError] = useState<string | null>(null);
   const [importBusy, setImportBusy] = useState(false);
   const [importStatus, setImportStatus] = useState<string | null>(null);
-  const [importError, setImportError] = useState<string | null>(null);
+  const [importError, setImportError] = useState<"invalidJson" | "jsonImportFailed" | null>(null);
   const importFileInputRef = useRef<HTMLInputElement>(null);
 
   const [publishState, setPublishState] = useState<PublishState | null>(null);
@@ -475,9 +477,6 @@ export function CharactersView() {
   }
 
   async function handleImportFile(file: File) {
-    // Persist pending edits first so they can't overwrite freshly imported data
-    // when the debounce fires mid-import.
-    flushAutoSave();
     setImportBusy(true);
     setImportStatus(null);
     setImportError(null);
@@ -485,13 +484,15 @@ export function CharactersView() {
     let imported;
     try {
       imported = parseCharacterImport(await file.text());
-    } catch (error) {
-      setImportError(error instanceof Error ? error.message : String(error));
+    } catch {
+      setImportError("invalidJson");
       setImportBusy(false);
       return;
     }
 
     try {
+      // Persist pending edits so they can't overwrite freshly imported data.
+      flushAutoSave();
       // World settings first, so an imported character's worldId resolves immediately.
       importWorldSettings(imported.worlds);
       setWorlds(listWorlds());
@@ -514,8 +515,8 @@ export function CharactersView() {
         ? ` / VRMモデル未所持のためアバターなし ${result.missingVrm} 件`
         : "";
       setImportStatus(`インポート完了: 追加 ${result.added} 件 / 更新 ${result.updated} 件${skippedNote}${missingVrmNote}`);
-    } catch (error) {
-      setImportError(`インポートに失敗しました: ${error instanceof Error ? error.message : String(error)}`);
+    } catch {
+      setImportError("jsonImportFailed");
     } finally {
       setImportBusy(false);
     }
@@ -590,6 +591,21 @@ export function CharactersView() {
     !publishState &&
     !publishPromptDismissed;
 
+  const importButton = (
+    <button
+      class="cv-btn"
+      type="button"
+      onClick={() => importFileInputRef.current?.click()}
+      disabled={importBusy}
+    >
+      <Upload size={16} />
+      {importBusy ? imports.importing : imports.importJson}
+    </button>
+  );
+  const importAlert = importError && (
+    <p class="cv-status cv-status-error" role="alert">{imports[importError]}</p>
+  );
+
   return (
     <div class="cv-root">
       <aside class="cv-sidebar">
@@ -611,30 +627,20 @@ export function CharactersView() {
           </button>
         </div>
 
-        <div class="cv-import-row">
-          <button
-            class="cv-btn"
-            type="button"
-            onClick={() => importFileInputRef.current?.click()}
-            disabled={importBusy}
-          >
-            <Upload size={16} />
-            {importBusy ? "読み込み中..." : "インポート"}
-          </button>
-          <input
-            ref={importFileInputRef}
-            type="file"
-            accept="application/json"
-            style={{ display: "none" }}
-            onChange={(e) => {
-              const file = e.currentTarget.files?.[0];
-              e.currentTarget.value = "";
-              if (file) void handleImportFile(file);
-            }}
-          />
-        </div>
+        {characters.length > 0 && <div class="cv-import-row">{importButton}</div>}
+        <input
+          ref={importFileInputRef}
+          type="file"
+          accept=".json,application/json"
+          style={{ display: "none" }}
+          onChange={(e) => {
+            const file = e.currentTarget.files?.[0];
+            e.currentTarget.value = "";
+            if (file) void handleImportFile(file);
+          }}
+        />
         {importStatus && <p class="cv-status">{importStatus}</p>}
-        {importError && <p class="cv-status cv-status-error">{importError}</p>}
+        {characters.length > 0 && importAlert}
 
         <div class="cv-list">
           {characters.map((c) => (
@@ -675,6 +681,8 @@ export function CharactersView() {
                 >
                   {firstRun.createCharacter}
                 </button>
+                {importButton}
+                {importAlert}
               </>
             ) : (
               <p>左のリストからキャラクターを選ぶか、新しく作成してください。</p>
@@ -845,7 +853,7 @@ export function CharactersView() {
 
               <div class="cv-field">
                 <label class="cv-label">アバター</label>
-                <AvatarPicker avatar={draft.avatar} onChange={(avatar) => updateTop("avatar", avatar)} />
+                <AvatarPicker language={language} avatar={draft.avatar} onChange={(avatar) => updateTop("avatar", avatar)} />
               </div>
 
               <div class="cv-field">

@@ -1,24 +1,24 @@
 {
   "ja": {
-    "characters": "最初のキャラクターの名前を入力して作成しましょう。作成後は「アバター」でVRMをインポートできます。モデルを設定すると、「成長インタビュー」で質問に答えながら人物シートを作れます。",
+    "characters": "最初のキャラクターの名前を入力して作成しましょう。作成後は「アバター」でVRMをインポートできます。モデルを設定すると、「成長インタビュー」で質問に答えながら人物シートを作れます。 エクスポート済みのキャラクターはJSONファイルからインポートできます。",
     "worlds": "最初の世界観の名前を入力して作成しましょう。作成後は、キャラクターたちが暮らす場所や時代、ルールを書き込めます。",
     "createCharacter": "キャラクターを作成",
     "createWorld": "世界観を作成"
   },
   "en": {
-    "characters": "Enter a name to create your first character. Then you can import a VRM in the avatar settings. With a language model configured, start the character interview to build a personality sheet by answering questions.",
+    "characters": "Enter a name to create your first character. Then you can import a VRM in the avatar settings. With a language model configured, start the character interview to build a personality sheet by answering questions. You can also import an exported character from a JSON file.",
     "worlds": "Enter a name to create your first world. Then describe where and when your characters live and what rules shape their world.",
     "createCharacter": "Create a character",
     "createWorld": "Create a world"
   },
   "zh-CN": {
-    "characters": "输入名字，创建你的第一个角色。创建后，可以在形象设置中导入 VRM。配置语言模型后，可以开始角色访谈，通过回答问题来完善角色档案。",
+    "characters": "输入名字，创建你的第一个角色。创建后，可以在形象设置中导入 VRM。配置语言模型后，可以开始角色访谈，通过回答问题来完善角色档案。 你也可以从 JSON 文件导入已导出的角色。",
     "worlds": "输入名称，创建你的第一个世界。创建后，可以描述角色生活的地点、时代和世界规则。",
     "createCharacter": "创建角色",
     "createWorld": "创建世界"
   },
   "zh-TW": {
-    "characters": "輸入名字，建立你的第一個角色。建立後，可以在角色外觀設定中匯入 VRM。設定語言模型後，可以開始角色訪談，透過回答問題來完善角色檔案。",
+    "characters": "輸入名字，建立你的第一個角色。建立後，可以在角色外觀設定中匯入 VRM。設定語言模型後，可以開始角色訪談，透過回答問題來完善角色檔案。 你也可以從 JSON 檔案匯入已匯出的角色。",
     "worlds": "輸入名稱，建立你的第一個世界。建立後，可以描述角色生活的地點、時代和世界規則。",
     "createCharacter": "建立角色",
     "createWorld": "建立世界"

@@ -19,7 +19,7 @@ it('selects a named model with keyboard activation and updates the pressed state
     const [avatar, setAvatar] = useState<Avatar | null>({
       kind: 'vrm', blobKey: 'first', checksum: 'first', fileName: 'Aoi',
     })
-    return <AvatarPicker avatar={avatar} onChange={setAvatar} />
+    return <AvatarPicker language="en" avatar={avatar} onChange={setAvatar} />
   }
 
   render(<Picker />)
@@ -37,4 +37,19 @@ it('selects a named model with keyboard activation and updates the pressed state
 
   expect(screen.getByRole('button', { name: 'Hana 2.0 KB', pressed: true })).toBe(option)
   expect(previous.getAttribute('aria-pressed')).toBe('false')
+})
+
+it('explains why a malformed VRM cannot be imported', async () => {
+  const onChange = vi.fn()
+  const { container } = render(<AvatarPicker language="en" avatar={null} onChange={onChange} />)
+  await screen.findByRole('button', { name: 'VRMモデル' })
+  fireEvent.click(screen.getByRole('button', { name: 'VRMモデル' }))
+  const input = container.querySelector('input[type="file"]')!
+  const file = new File(['not a VRM'], 'invalid.vrm')
+  fireEvent.change(input, { target: { files: [file] } })
+
+  expect((await screen.findByRole('alert')).textContent).toBe(
+    'This file is not a valid VRM model. Choose another .vrm file.',
+  )
+  expect(onChange).not.toHaveBeenCalled()
 })
