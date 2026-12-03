@@ -8,6 +8,7 @@ import { loadProviderSettings } from "../lib/llmSettings";
 import { emptyLlmConfig, loadLlmConfig, resolveVoice } from '@tik-choco/mistai/llm-config';
 import { requestChatCompletion } from "../lib/llm";
 import { maybeClassifyEmotion } from "../lib/emotionClassifier";
+import { requestNavigate } from "../lib/navigation";
 import { getWorld } from "../lib/worlds";
 import {
   createMicSession,
@@ -49,6 +50,16 @@ const MIN_RECORDING_BYTES = 2000;
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function loadVoiceTargets() {
+  const config = loadLlmConfig() ?? emptyLlmConfig();
+  return { ttsTarget: resolveVoice(config, "tts"), sttTarget: resolveVoice(config, "stt") };
+}
+
+function hasVoiceSetup(): boolean {
+  const { ttsTarget, sttTarget } = loadVoiceTargets();
+  return Boolean(ttsTarget && sttTarget);
 }
 
 export function VoiceView() {
@@ -116,9 +127,7 @@ export function VoiceView() {
   }
 
   async function runCallLoop(character: Character) {
-    const cfg = loadLlmConfig() ?? emptyLlmConfig();
-    const ttsTarget = resolveVoice(cfg, "tts");
-    const sttTarget = resolveVoice(cfg, "stt");
+    const { ttsTarget, sttTarget } = loadVoiceTargets();
     if (!ttsTarget || !sttTarget) {
       setErrorMessage(
         aiMessages(loadAppSettings().language).voiceSetup,
@@ -283,10 +292,16 @@ export function VoiceView() {
     });
   }
 
-  if (characters.length === 0) {
+  if (!character || (!callActive && !hasVoiceSetup())) {
+    const messages = aiMessages(loadAppSettings().language);
     return (
       <div class="tc-voice-view">
-        <div class="tc-voice-empty">キャラクターがいません。先にキャラクターを作成してください。</div>
+        <div class="tc-voice-empty">
+          <span>{character ? messages.voiceSetup : messages.voiceNoCharacter}</span>
+          <button type="button" class="tc-voice-start" onClick={() => requestNavigate("settings")}>
+            {messages.settings}
+          </button>
+        </div>
       </div>
     );
   }
