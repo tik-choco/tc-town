@@ -34,8 +34,23 @@ afterEach(() => {
 
 function renderView(language: Language) {
   vi.mocked(loadAppSettings).mockReturnValue({ theme: "light", language });
-  render(<AppSettingsProvider><CatalogView /></AppSettingsProvider>);
+  return render(<AppSettingsProvider><CatalogView /></AppSettingsProvider>);
 }
+
+it.each([
+  ["en", "Community characters", "Import from a share link", "Public profile"],
+  ["zh-CN", "大家的角色", "从分享链接导入", "公开资料"],
+] as const)("localizes all three catalog panels in %s", async (language, directory, share, profile) => {
+  vi.mocked(connectCatalog).mockResolvedValue(undefined);
+  const { container } = renderView(language);
+
+  expect(await screen.findByRole("heading", { name: directory })).toBeTruthy();
+  expect(screen.getByText(share, { selector: "summary span" })).toBeTruthy();
+  expect(screen.getByText(profile, { selector: "summary span" })).toBeTruthy();
+  expect(container.textContent).not.toMatch(/みんなのキャラ|共有リンクから取り込み|公開プロフィール/);
+  expect(screen.getByPlaceholderText(catalogMessages[language].shareLinkPlaceholder)).toBeTruthy();
+  expect(screen.getByPlaceholderText(catalogMessages[language].profilePlaceholder)).toBeTruthy();
+});
 
 describe.each(LANGUAGES)("CatalogView (%s)", (language) => {
   const messages = catalogMessages[language];

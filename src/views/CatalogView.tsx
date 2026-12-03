@@ -250,10 +250,10 @@ export function CatalogView({ openSample, onSampleOpened }: {
     setEntryMessage(null);
     try {
       const result = await fetchAndImportCatalogCid(entry.cid);
-      const note = result.missingVrm ? "（VRM本体が見つからず、アバターなしで取り込みました）" : "";
+      const success = result.missingVrm ? messages.importSuccessWithoutVrm : messages.importSuccess;
       setEntryMessage({
         entryId: entry.entryId,
-        text: `「${result.name}」を取り込みました${note}`,
+        text: success.replace("{name}", () => result.name),
         characterId: result.characterId,
       });
     } catch {
@@ -275,9 +275,9 @@ export function CatalogView({ openSample, onSampleOpened }: {
       if (parseCatalogShareInput(location.hash) === rawCid) {
         history.replaceState(history.state, "", location.pathname + location.search);
       }
-      const note = result.missingVrm ? "（VRM本体が見つからず、アバターなしで取り込みました）" : "";
+      const success = result.missingVrm ? messages.importSuccessWithoutVrm : messages.importSuccess;
       setShareMessage({
-        text: `「${result.name}」を取り込みました${note}`,
+        text: success.replace("{name}", () => result.name),
         characterId: result.characterId,
       });
     } catch {
@@ -418,21 +418,21 @@ export function CatalogView({ openSample, onSampleOpened }: {
               return (
                 <article key={entry.entryId} class="cat-card">
                   <div class="cat-card-head">
-                    <h4 class="cat-card-name">{entry.name || "無名のキャラクター"}</h4>
+                    <h4 class="cat-card-name">{entry.name || messages.unnamedCharacter}</h4>
                     <div class="cat-card-badges">
                       {isOwn && (
-                        <span class="cat-badge" title="自分が公開したキャラクターです">
-                          自分
+                        <span class="cat-badge" title={messages.ownCharacterTooltip}>
+                          {messages.ownCharacter}
                         </span>
                       )}
                       {entry.hasVrm && (
-                        <span class="cat-badge" title="VRMモデルつき">
+                        <span class="cat-badge" title={messages.vrmTooltip}>
                           VRM
                         </span>
                       )}
                     </div>
                   </div>
-                  <p class="cat-card-summary">{entry.summary || "（説明なし）"}</p>
+                  <p class="cat-card-summary">{entry.summary || messages.noSummary}</p>
                   <div class="cat-card-meta">
                     <span class="cat-card-meta-item">
                       <User size={12} />
@@ -445,7 +445,7 @@ export function CatalogView({ openSample, onSampleOpened }: {
                     {alreadyImported && (
                       <span class="cat-card-meta-item cat-card-imported">
                         <Check size={12} />
-                        取り込み済み
+                        {messages.alreadyImported}
                       </span>
                     )}
                   </div>
@@ -457,7 +457,7 @@ export function CatalogView({ openSample, onSampleOpened }: {
                       disabled={busyEntryId === entry.entryId}
                     >
                       {busyEntryId === entry.entryId ? <span class="spinner" /> : <Download size={14} />}
-                      {alreadyImported ? "再取り込み" : "取り込み"}
+                      {alreadyImported ? messages.reimportCharacter : messages.importCharacter}
                     </button>
                   )}
                   {entryMessage && entryMessage.entryId === entry.entryId && (
@@ -472,7 +472,7 @@ export function CatalogView({ openSample, onSampleOpened }: {
                           onClick={() => goToChat(entryMessage.characterId!)}
                         >
                           <MessageCircle size={13} />
-                          会話する
+                          {messages.startChat}
                         </button>
                       )}
                     </div>
@@ -505,12 +505,12 @@ export function CatalogView({ openSample, onSampleOpened }: {
           <ChevronDown size={16} class="cat-collapsible-chevron" />
         </summary>
         <div class="cat-collapsible-body">
-          <p class="cat-hint">相手から受け取った共有リンク、またはCIDを貼り付けてください。</p>
+          <p class="cat-hint">{messages.shareLinkHint}</p>
           <div class="cat-share-row">
             <input
               class="cat-input"
               type="text"
-              placeholder="共有リンクまたはCID"
+              placeholder={messages.shareLinkPlaceholder}
               value={shareInput}
               onInput={(e) => setShareInput(inputValue(e))}
               onKeyDown={(e) => {
@@ -524,7 +524,7 @@ export function CatalogView({ openSample, onSampleOpened }: {
               disabled={shareBusy || !shareInput.trim()}
             >
               {shareBusy ? <span class="spinner" /> : <Download size={16} />}
-              取り込み
+              {messages.importCharacter}
             </button>
           </div>
           {shareMessage && (
@@ -537,7 +537,7 @@ export function CatalogView({ openSample, onSampleOpened }: {
                   onClick={() => goToChat(shareMessage.characterId!)}
                 >
                   <MessageCircle size={13} />
-                  会話する
+                  {messages.startChat}
                 </button>
               )}
             </div>
@@ -551,11 +551,11 @@ export function CatalogView({ openSample, onSampleOpened }: {
           <ChevronDown size={16} class="cat-collapsible-chevron" />
         </summary>
         <div class="cat-collapsible-body">
-          <p class="cat-hint">あなたが公開したキャラクターに、作者名として表示される名前です。</p>
+          <p class="cat-hint">{messages.profileHint}</p>
           <input
             class="cat-input"
             type="text"
-            placeholder="表示名（未設定の場合は空欄のまま表示されます）"
+            placeholder={messages.profilePlaceholder}
             value={displayName}
             onInput={(e) => {
               const value = inputValue(e);
