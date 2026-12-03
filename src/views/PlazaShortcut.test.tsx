@@ -1,12 +1,13 @@
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/preact";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "../app";
 import { AppSettingsProvider, useAppSettings } from "../hooks/useAppSettings";
 import messages from "../i18n/catalog.json";
 import { LANGUAGES, saveAppSettings, type Language } from "../lib/appSettings";
 import { connectCatalog, fetchAndImportCatalogCid, listCatalogEntries } from "../lib/catalog";
-import { listCharacters } from "../lib/characterStorage";
+import { createCharacter, listCharacters } from "../lib/characterStorage";
+import { requestOnboarding } from "../lib/onboarding";
 import { requestChatCompletion } from "../lib/llm";
 
 vi.mock("../lib/catalog", async (importOriginal) => ({
@@ -73,54 +74,67 @@ it.each([
   expect(listCharacters()[0]?.sheet.name).toBe("Local character");
 });
 
-it.each(LANGUAGES)("runs the sample conversation offline in %s", async (language) => {
-  expect(localStorage.length).toBe(0);
-  if (language !== "ja") saveAppSettings({ language, theme: "light" });
-  vi.mocked(connectCatalog).mockRejectedValue(new Error("offline"));
+describe.each(["plaza", "guide"] as const)("sample conversation from the %s", (entry) => {
+  it.each(LANGUAGES)("creates a character after the sample offline in %s", async (language) => {
+    expect(localStorage.length).toBe(0);
+    if (language !== "ja") saveAppSettings({ language, theme: "light" });
+    vi.mocked(connectCatalog).mockRejectedValue(new Error("offline"));
 
-  render(<AppSettingsProvider><App /></AppSettingsProvider>);
-  fireEvent.click(screen.getByRole("button", { name: "閉じる" }));
+    const { unmount } = render(<AppSettingsProvider><App /></AppSettingsProvider>);
+    const copy = messages[language];
+    const guide = within(screen.getByRole("dialog"));
+    if (entry === "plaza") {
+      fireEvent.click(guide.getByRole("button", { name: "閉じる" }));
+      expect(screen.queryByText(copy.sampleGreeting)).toBeNull();
+      fireEvent.click(screen.getByRole("button", { name: copy.sampleAction }));
+    } else {
+      const action = guide.getByRole("button", { name: copy.sampleAction });
+      expect(action.tabIndex).toBe(0);
+      action.focus();
+      fireEvent.click(action);
+    }
 
-  const copy = messages[language];
-  expect(await screen.findByText(copy.joinError)).toBeTruthy();
-  expect(screen.queryByText(copy.sampleGreeting)).toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: copy.sampleAction }));
-  const sample = within(screen.getByRole("region", { name: copy.sampleAction }));
-  expect(sample.getByText(copy.sampleGreeting)).toBeTruthy();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(await screen.findByText(copy.joinError)).toBeTruthy();
+    const sample = within(screen.getByRole("region", { name: copy.sampleAction }));
+    expect(sample.getByText(copy.sampleGreeting)).toBeTruthy();
+    expect(sample.queryByRole("button", { name: copy.createCharacter })).toBeNull();
 
-  fireEvent.click(sample.getByRole("button", { name: copy.sampleGardenReply }));
-  expect(sample.getByRole("status").textContent).toBe(copy.sampleGardenResponse);
-  fireEvent.click(sample.getByRole("button", { name: copy.sampleFountainReply }));
-  expect(sample.getByRole("status").textContent).toBe(copy.sampleFountainResponse);
-  expect(requestChatCompletion).not.toHaveBeenCalled();
-  expect(listCharacters()).toEqual([]);
+    const reply = sample.getByRole("button", { name: copy.sampleGardenReply });
+    if (entry === "guide") await waitFor(() => expect(document.activeElement).toBe(reply));
+    fireEvent.click(reply);
+    expect(sample.getByRole("status").textContent).toBe(copy.sampleGardenResponse);
+    fireEvent.click(sample.getByRole("button", { name: copy.sampleFountainReply }));
+    expect(sample.getByRole("status").textContent).toBe(copy.sampleFountainResponse);
+    expect(requestChatCompletion).not.toHaveBeenCalled();
+    expect(listCharacters()).toEqual([]);
 
-  fireEvent.click(sample.getByRole("button", { name: copy.createCharacter }));
-  const name = screen.getByPlaceholderText("新しいキャラクター名");
-  await waitFor(() => expect(document.activeElement).toBe(name));
+    fireEvent.click(sample.getByRole("button", { name: copy.createCharacter }));
+    const name = screen.getByPlaceholderText("新しいキャラクター名");
+    await waitFor(() => expect(document.activeElement).toBe(name));
+    fireEvent.input(name, { target: { value: "Local character" } });
+    fireEvent.keyDown(name, { key: "Enter" });
+
+    unmount();
+    render(<AppSettingsProvider><App /></AppSettingsProvider>);
+    expect(screen.getAllByText("Local character", { exact: true }).length).toBeGreaterThan(0);
+  });
 });
 
-it.each(LANGUAGES)("opens the sample conversation from the welcome guide in %s", async (language) => {
-  expect(localStorage.length).toBe(0);
-  if (language !== "ja") saveAppSettings({ language, theme: "light" });
+it("omits the sample creation action when a character already exists", async () => {
+  createCharacter("Local character");
   vi.mocked(connectCatalog).mockRejectedValue(new Error("offline"));
 
   render(<AppSettingsProvider><App /></AppSettingsProvider>);
-  const copy = messages[language];
-  const guide = screen.getByRole("dialog");
-  const action = within(guide).getByRole("button", { name: copy.sampleAction });
-  expect(action.tabIndex).toBe(0);
-  action.focus();
-  fireEvent.click(action);
+  act(() => requestOnboarding());
+  const copy = messages.ja;
+  fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: copy.sampleAction }));
 
-  expect(screen.queryByRole("dialog")).toBeNull();
+  await screen.findByText(copy.joinError);
   const sample = within(screen.getByRole("region", { name: copy.sampleAction }));
-  const reply = sample.getByRole("button", { name: copy.sampleGardenReply });
-  await waitFor(() => expect(document.activeElement).toBe(reply));
-  fireEvent.click(reply);
+  fireEvent.click(sample.getByRole("button", { name: copy.sampleGardenReply }));
   expect(sample.getByRole("status").textContent).toBe(copy.sampleGardenResponse);
-  expect(requestChatCompletion).not.toHaveBeenCalled();
-  expect(listCharacters()).toEqual([]);
+  expect(sample.queryByRole("button", { name: copy.createCharacter })).toBeNull();
 });
 
 it("keeps a catalog share link recoverable until import succeeds", async () => {
