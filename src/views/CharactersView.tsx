@@ -622,12 +622,12 @@ export function CharactersView({ focusName = false }: { focusName?: boolean } = 
             value={newName}
             onInput={(e) => setNewName(inputValue(e))}
             onKeyDown={(e) => {
-              if (e.key === "Enter") handleCreate();
+              if (e.key === "Enter" && !e.isComposing) handleCreate();
             }}
           />
           <button class="cv-btn cv-btn-accent" type="button" onClick={handleCreate} disabled={!newName.trim()}>
-            <Plus size={16} />
-            作成
+            <Plus size={16} aria-hidden="true" />
+            {firstRun.create}
           </button>
         </div>
 

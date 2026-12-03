@@ -973,6 +973,11 @@
     border-bottom: 1px solid var(--border);
   }
 
+  .cv-create .cv-btn {
+    flex: none;
+    min-height: 44px;
+  }
+
   .cv-main {
     width: 100%;
   }

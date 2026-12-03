@@ -38,10 +38,11 @@ afterEach(() => {
 });
 
 it.each([
-  ["ja", "loading"],
-  ["en", "populated"],
-  ["zh-CN", "failed"],
-] as const)("opens first character creation in %s with catalog %s", async (language, state) => {
+  ["ja", "loading", "作成", "click"],
+  ["en", "populated", "Create", "Enter"],
+  ["zh-CN", "failed", "创建", "click"],
+] as const)("opens first character creation in %s with catalog %s", async (language, state, createLabel, activation) => {
+  expect(localStorage.length).toBe(0);
   saveAppSettings({ language, theme: "light" });
   if (state === "loading") {
     vi.mocked(connectCatalog).mockReturnValue(new Promise(() => {}));
@@ -69,9 +70,23 @@ it.each([
 
   const name = screen.getByPlaceholderText("新しいキャラクター名");
   await waitFor(() => expect(document.activeElement).toBe(name));
-  fireEvent.input(name, { target: { value: "Local character" } });
+  const create = screen.getByRole<HTMLButtonElement>("button", { name: createLabel, exact: true });
+  fireEvent.input(name, { target: { value: "   " } });
+  expect(create.disabled).toBe(true);
+  fireEvent.click(create);
   fireEvent.keyDown(name, { key: "Enter" });
-  expect(listCharacters()[0]?.sheet.name).toBe("Local character");
+  expect(listCharacters()).toHaveLength(0);
+
+  fireEvent.input(name, { target: { value: "Local character" } });
+  expect(create.disabled).toBe(false);
+  fireEvent.keyDown(name, { key: "Enter", isComposing: true });
+  expect(listCharacters()).toHaveLength(0);
+  if (activation === "click") fireEvent.click(create);
+  else fireEvent.keyDown(name, { key: "Enter" });
+
+  expect(listCharacters().map(({ sheet }) => sheet.name)).toEqual(["Local character"]);
+  expect(screen.getByRole("button", { name: /Local character/ }).classList.contains("is-active")).toBe(true);
+  expect(requestChatCompletion).not.toHaveBeenCalled();
 });
 
 describe.each(["plaza", "guide"] as const)("sample conversation from the %s", (entry) => {
