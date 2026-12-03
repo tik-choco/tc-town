@@ -38,7 +38,8 @@ import { subscribeWorlds } from "./worlds";
 import { subscribeAppDataChanged } from "./appDataChangeBus";
 import { publishShared } from "./sharedBus";
 import { storage_add } from "./mistClient";
-import { bytesToBase64, hex } from "../crypto/cryptoEncoding";
+import { bytesToBase64 } from "@tik-choco/mistai";
+import { hex } from "../crypto/cryptoEncoding";
 
 const TOPIC = "town-backup";
 const STATE_KEY = "tc-town:backup-publish-state-v1";

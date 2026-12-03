@@ -42,8 +42,6 @@ npm test         # Run tests (Vitest)
 
 npm supplies the `@tik-choco/mistlib` engine and the `@tik-choco/mistlib-web` JavaScript wrapper. Standard builds require no additional configuration or Rust toolchain.
 
-To develop the engine locally, use `.env.example` as a reference and set `MISTLIB_LOCAL` in `.env` to the WebAssembly build output. Vite uses the local output for development, builds, and Vitest. TypeScript (`tsc`) continues to use the npm package's types.
-
 ## Directory structure
 
 ```text

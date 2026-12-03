@@ -42,8 +42,6 @@ npm test         # 运行测试（Vitest）
 
 引擎 `@tik-choco/mistlib` 和 JavaScript 封装 `@tik-choco/mistlib-web` 均通过 npm 安装。常规构建无需额外配置或 Rust 工具链。
 
-如需在本地开发引擎，请参考 `.env.example`，将 `.env` 中的 `MISTLIB_LOCAL` 指向 WebAssembly 构建产物的位置。Vite 在开发、构建和运行 Vitest 时会使用本地产物。TypeScript（`tsc`）继续使用 npm 软件包提供的类型。
-
 ## 目录结构
 
 ```text

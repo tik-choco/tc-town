@@ -42,8 +42,6 @@ npm test         # テスト（vitest）
 
 エンジンは `@tik-choco/mistlib`、JS ラッパーは `@tik-choco/mistlib-web` を npm から取得します。通常のビルドに追加設定や Rust ツールチェーンは不要です。
 
-ローカルでエンジンを開発する場合は、`.env.example` を参考に `.env` の `MISTLIB_LOCAL` を wasm ビルド出力先へ設定してください。Vite（dev/build/vitest）の参照先だけが切り替わり、`tsc` は npm パッケージの型を使用します。
-
 ## ディレクトリ構成
 
 ```
