@@ -113,7 +113,7 @@ function markPublishPromptDismissed(characterId: string): void {
   localStorage.setItem(PUBLISH_PROMPT_DISMISSED_KEY, JSON.stringify(dismissed));
 }
 
-export function CharactersView() {
+export function CharactersView({ focusName = false }: { focusName?: boolean } = {}) {
   const { language } = useAppSettings();
   const firstRun = firstRunMessages[language];
   const imports = importMessages[language];
@@ -124,6 +124,9 @@ export function CharactersView() {
   const [draft, setDraft] = useState<Character | null>(null);
   const [newName, setNewName] = useState("");
   const newNameInputRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (focusName) newNameInputRef.current?.focus();
+  }, [focusName]);
 
   const [interviewMsgs, setInterviewMsgs] = useState<InterviewMsg[]>([]);
   const [interviewInput, setInterviewInput] = useState("");

@@ -54,7 +54,10 @@ function resolveInitialView(): AppView {
 }
 
 export function App() {
-  const [view, setView] = useState<AppView>(() => resolveInitialView())
+  const [{ view, focusCharacterName }, setNavigation] = useState(() => ({
+    view: resolveInitialView(),
+    focusCharacterName: false,
+  }))
   const { config } = useLlmConfig()
   const [local, setLocal] = useState(loadProviderSettings)
   const [characters, setCharacters] = useState(listCharacters)
@@ -67,7 +70,9 @@ export function App() {
 
   // Lets any view (e.g. a CTA button) ask the shell to switch views without
   // prop-threading a setView callback through every view.
-  useEffect(() => subscribeNavigationRequests(setView), [])
+  useEffect(() => subscribeNavigationRequests((view, options) => {
+    setNavigation({ view, focusCharacterName: options?.focusCharacterName ?? false })
+  }), [])
 
   // First-run wizard: shown once on a fresh install, and re-openable from the
   // settings screen. Closing it (any path) marks onboarding done.
@@ -92,7 +97,7 @@ export function App() {
               aria-current={view === id ? 'page' : undefined}
               aria-label={label}
               title={label}
-              onClick={() => setView(id)}
+              onClick={() => setNavigation({ view: id, focusCharacterName: false })}
             >
               <Icon size={16} aria-hidden="true" />
               {/* Wrapped so shell.css can hide just the text at narrow widths
@@ -109,7 +114,7 @@ export function App() {
             key={view} forces this wrapper to remount on every switch so the
             enter animation (see .tc-town-view in shell.css) replays. */}
         <div key={view} class="tc-town-view">
-          {view === 'characters' && <CharactersView />}
+          {view === 'characters' && <CharactersView focusName={focusCharacterName} />}
           {view === 'worlds' && <WorldsView />}
           {view === 'chat' && <ChatView />}
           {view === 'voice' && <VoiceView />}

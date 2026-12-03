@@ -291,6 +291,18 @@ export function CatalogView() {
           <Trees size={22} />
           <h2>ひろば</h2>
         </div>
+        {importedIds.size === 0 && (
+          <div class="cat-first-character">
+            <p class="cat-hint">{messages.firstCharacter}</p>
+            <button
+              class="cat-btn cat-btn-accent"
+              type="button"
+              onClick={() => requestNavigate("characters", { focusCharacterName: true })}
+            >
+              {messages.createCharacter}
+            </button>
+          </div>
+        )}
         <span class={`cat-conn-status cat-conn-status-${connectStatus}`}>
           {connectStatus === "connecting" && (
             <>
@@ -327,7 +339,7 @@ export function CatalogView() {
                 {connectStatus === "connecting" ? messages.connecting : messages.empty}
               </p>
             )}
-            {connectStatus !== "connecting" && (
+            {importedIds.size > 0 && connectStatus !== "connecting" && (
               <button
                 class="cat-btn cat-btn-tonal"
                 type="button"

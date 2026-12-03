@@ -8,10 +8,13 @@ export type AppView = 'characters' | 'worlds' | 'chat' | 'voice' | 'settings' | 
 
 // --- Navigation requests (any view -> app shell) ----------------------------
 
-const listeners = new Set<(view: AppView) => void>();
+type NavigationOptions = { focusCharacterName?: boolean };
+type NavigationListener = (view: AppView, options?: NavigationOptions) => void;
+
+const listeners = new Set<NavigationListener>();
 
 /** App shell subscribes once; returns an unsubscribe fn. */
-export function subscribeNavigationRequests(listener: (view: AppView) => void): () => void {
+export function subscribeNavigationRequests(listener: NavigationListener): () => void {
   listeners.add(listener);
   return () => {
     listeners.delete(listener);
@@ -19,10 +22,10 @@ export function subscribeNavigationRequests(listener: (view: AppView) => void): 
 }
 
 /** Asks the app shell to switch to the given view (e.g. from a CTA button). */
-export function requestNavigate(view: AppView): void {
+export function requestNavigate(...args: Parameters<NavigationListener>): void {
   for (const listener of listeners) {
     try {
-      listener(view);
+      listener(...args);
     } catch (error) {
       console.warn("navigation: listener threw", error);
     }
