@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
+import type { VNode } from "preact";
+import { emptyLlmConfig, loadLlmConfig, resolveModel } from "@tik-choco/mistai/llm-config";
 import {
   MessageSquarePlus,
   Trash2,
@@ -14,7 +16,12 @@ import {
 } from "lucide-preact";
 import type { Character, CharacterSheet, ChatMessage } from "../types";
 import { CharacterAvatar } from "../components/CharacterAvatar";
+import { aiMessages } from "../i18n/ai";
+import firstRunMessages from "../i18n/firstRun.json";
+import { loadAppSettings } from "../lib/appSettings";
 import { listCharacters, subscribeCharacters } from "../lib/characterStorage";
+import { loadProviderSettings } from "../lib/llmSettings";
+import { requestNavigate } from "../lib/navigation";
 import { growFromConversation } from "../lib/growth";
 import { fingerprint, TRANSCRIPT_EVENT_KEY } from '../lib/vault/changeTracker';
 import {
@@ -77,6 +84,8 @@ function speakerColor(speakerId: string): string {
 }
 
 export function ChatView() {
+  const { language } = loadAppSettings();
+  const messages = aiMessages(language);
   const [sessions, setSessions] = useState<ConversationSessionMeta[]>(() => listSessions());
   const [activeId, setActiveId] = useState<string | null>(() => listSessions()[0]?.id ?? null);
   const [characters, setCharacters] = useState<Character[]>(() => listCharacters());
@@ -191,6 +200,25 @@ export function ChatView() {
     if (activeId === id) setActiveId(remaining[0]?.id ?? null);
   };
 
+  const config = loadLlmConfig() ?? emptyLlmConfig();
+  const defaultRef = loadProviderSettings().tasks.default?.ref;
+  const needsCharacter = characters.length === 0;
+  const needsModel = !characters.some((character) => resolveModel(config, character.llmRef ?? defaultRef));
+  const guidance = needsCharacter || needsModel ? (
+    <>
+      <span>{needsCharacter ? messages.chatNeedsCharacter : messages.noModel}</span>
+      <button
+        type="button"
+        class="tc-chat-btn tc-chat-btn-accent"
+        onClick={() => needsCharacter
+          ? requestNavigate("characters", { focusCharacterName: true })
+          : requestNavigate("settings")}
+      >
+        {needsCharacter ? firstRunMessages[language].createCharacter : messages.settings}
+      </button>
+    </>
+  ) : null;
+
   return (
     <div class="tc-chat">
       <aside class="tc-chat-sidebar">
@@ -223,12 +251,15 @@ export function ChatView() {
           engine={engine}
           state={state}
           characters={characters}
+          guidance={guidance}
           onParticipantsChanged={refreshSessions}
         />
       ) : sessionLoading ? (
         <div class="tc-chat-placeholder">
           <p>読み込み中...</p>
         </div>
+      ) : guidance ? (
+        <div class="tc-chat-placeholder">{guidance}</div>
       ) : (
         <div class="tc-chat-placeholder">
           <p>会話を選択するか、新しい会話を作成してください。</p>
@@ -320,6 +351,7 @@ function ChatRoom(props: {
   engine: ConversationEngine;
   state: EngineState;
   characters: Character[];
+  guidance: VNode | null;
   onParticipantsChanged: () => void;
 }) {
   const { engine, state, characters } = props;
@@ -605,7 +637,7 @@ function ChatRoom(props: {
       )}
 
       <div class="tc-chat-transcript" ref={scrollRef}>
-        {state.session.transcript.length === 0 && !state.streaming && (
+        {state.session.transcript.length === 0 && !state.streaming && !props.guidance && (
           <div class="tc-chat-empty-transcript">
             メッセージを送るか、「自動会話」でキャラクター同士の会話を始めましょう。
           </div>
@@ -622,6 +654,7 @@ function ChatRoom(props: {
         )}
       </div>
 
+      {props.guidance && <div class="tc-chat-note">{props.guidance}</div>}
       {state.error && <div class="tc-chat-error">{state.error}</div>}
 
       <div class="tc-chat-composer">

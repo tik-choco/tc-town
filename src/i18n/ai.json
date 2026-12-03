@@ -1,5 +1,6 @@
 {
   "en": {
+    "chatNeedsCharacter": "Create a character to start a conversation.",
     "settings": "Settings",
     "characters": "Characters",
     "plazaNeedsCharacters": "Plaza conversations need at least two characters. Add characters to get started.",
@@ -48,6 +49,7 @@
     "emptyResponse": "The provider returned an empty response."
   },
   "ja": {
+    "chatNeedsCharacter": "会話を始めるには、キャラクターを作成してください。",
     "settings": "設定",
     "characters": "キャラクター",
     "plazaNeedsCharacters": "ひろばの会話には2人以上のキャラクターが必要です。キャラクターを追加してください。",
@@ -96,6 +98,7 @@
     "emptyResponse": "プロバイダーから空の応答が返されました。"
   },
   "zh-CN": {
+    "chatNeedsCharacter": "创建一个角色即可开始对话。",
     "settings": "设置",
     "characters": "角色",
     "plazaNeedsCharacters": "广场对话至少需要两个角色。请先添加角色。",
@@ -144,6 +147,7 @@
     "emptyResponse": "提供方返回了空响应。"
   },
   "zh-TW": {
+    "chatNeedsCharacter": "建立一個角色即可開始對話。",
     "settings": "設定",
     "characters": "角色",
     "plazaNeedsCharacters": "廣場對話至少需要兩個角色。請先新增角色。",
