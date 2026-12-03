@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { cleanup, fireEvent, render, screen } from "@testing-library/preact";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/preact";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AppSettingsProvider } from "../hooks/useAppSettings";
 import catalogMessages from "../i18n/catalog.json";
@@ -28,6 +28,7 @@ vi.mock("./PlazaStage", () => ({ PlazaStage: () => null }));
 
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
   vi.resetAllMocks();
 });
 
@@ -59,5 +60,23 @@ describe.each(LANGUAGES)("CatalogView (%s)", (language) => {
     fireEvent.click(screen.getByRole("button", { name: messages.reconnect }));
     expect(await screen.findByText(messages.empty)).toBeTruthy();
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("offers Mina's sample conversation from the connection error", async () => {
+    vi.mocked(connectCatalog).mockRejectedValue(new Error("Transport unavailable"));
+    const fetchRequest = vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("Unexpected request"));
+    renderView(language);
+
+    const alert = await screen.findByRole("alert");
+    const sampleButton = within(alert.parentElement!).getByRole("button", { name: messages.sampleAction });
+    expect(screen.queryByText(messages.sampleGreeting)).toBeNull();
+    fireEvent.click(sampleButton);
+
+    const conversation = screen.getByRole("region", { name: messages.sampleAction });
+    expect(within(conversation).getByText(messages.sampleGreeting)).toBeTruthy();
+    expect(within(conversation).getByRole("button", { name: messages.sampleGardenReply })).toBeTruthy();
+    expect(within(conversation).getByRole("button", { name: messages.sampleFountainReply })).toBeTruthy();
+    expect(connectCatalog).toHaveBeenCalledTimes(1);
+    expect(fetchRequest).not.toHaveBeenCalled();
   });
 });

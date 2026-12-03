@@ -303,6 +303,17 @@ export function CatalogView({ openSample, onSampleOpened }: {
   const shareDetailsOpen = shareOpen || shareBusy || shareMessage !== null;
   const createCharacter = () => requestNavigate("characters", { focusCharacterName: true });
 
+  const sampleButton = (
+    <button
+      class="cat-btn cat-btn-tonal"
+      type="button"
+      aria-expanded={showSample}
+      onClick={() => setSampleOpen(!sampleOpen)}
+    >
+      {messages.sampleAction}
+    </button>
+  );
+
   return (
     <div class="cat-root">
       <header class="cat-page-head">
@@ -320,14 +331,7 @@ export function CatalogView({ openSample, onSampleOpened }: {
             >
               {messages.createCharacter}
             </button>
-            <button
-              class="cat-btn cat-btn-tonal"
-              type="button"
-              aria-expanded={showSample}
-              onClick={() => setSampleOpen(!sampleOpen)}
-            >
-              {messages.sampleAction}
-            </button>
+            {connectStatus !== "error" && sampleButton}
           </div>
         )}
         <span class={`cat-conn-status cat-conn-status-${connectStatus}`}>
@@ -341,6 +345,16 @@ export function CatalogView({ openSample, onSampleOpened }: {
           {connectStatus === "error" && messages.disconnected}
         </span>
       </header>
+      {connectStatus === "error" && (
+        <div class="cat-conn-error">
+          <p class="cat-status cat-status-error" role="alert">{messages.joinError}</p>
+          <button class="cat-btn cat-btn-tonal cat-reconnect-btn" type="button" onClick={handleReconnect}>
+            <RefreshCw size={13} />
+            {messages.reconnect}
+          </button>
+          {importedIds.size === 0 && sampleButton}
+        </div>
+      )}
       {showSample && (
         <section class="cat-panel" aria-label={messages.sampleAction}>
           <p>{messages.sampleGreeting}</p>
@@ -363,15 +377,6 @@ export function CatalogView({ openSample, onSampleOpened }: {
             </div>
           )}
         </section>
-      )}
-      {connectStatus === "error" && (
-        <div class="cat-conn-error">
-          <p class="cat-status cat-status-error" role="alert">{messages.joinError}</p>
-          <button class="cat-btn cat-btn-tonal cat-reconnect-btn" type="button" onClick={handleReconnect}>
-            <RefreshCw size={13} />
-            {messages.reconnect}
-          </button>
-        </div>
       )}
 
       <PlazaStage />
