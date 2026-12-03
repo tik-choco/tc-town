@@ -57,6 +57,16 @@ function loadVoiceTargets() {
   return { ttsTarget: resolveVoice(config, "tts"), sttTarget: resolveVoice(config, "stt") };
 }
 
+type MicIssue = "denied" | "unavailable";
+
+/** Map a getUserMedia failure to a guided state, or null for unexpected errors. */
+function classifyMicError(err: unknown): MicIssue | null {
+  const name = (err as { name?: unknown } | null)?.name;
+  if (name === "NotAllowedError" || name === "SecurityError" || name === "PermissionDeniedError") return "denied";
+  if (name === "NotFoundError" || name === "OverconstrainedError" || name === "NotReadableError" || name === "DevicesNotFoundError") return "unavailable";
+  return null;
+}
+
 function hasVoiceSetup(): boolean {
   const { ttsTarget, sttTarget } = loadVoiceTargets();
   return Boolean(ttsTarget && sttTarget);
@@ -80,6 +90,7 @@ export function VoiceView() {
   const [speaking, setSpeaking] = useState(false);
   const [transcript, setTranscript] = useState<TranscriptLine[]>([]);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [micIssue, setMicIssue] = useState<MicIssue | null>(null);
 
   const activeRef = useRef(false);
   const mutedRef = useRef(false);
@@ -145,7 +156,9 @@ export function VoiceView() {
     try {
       session = await createMicSession(settings.micDeviceId);
     } catch (err) {
-      setErrorMessage(err instanceof Error ? err.message : "マイクを利用できませんでした。");
+      const issue = classifyMicError(err);
+      if (issue) setMicIssue(issue);
+      else setErrorMessage(err instanceof Error ? err.message : "マイクを利用できませんでした。");
       activeRef.current = false;
       setCallActive(false);
       setStatus("idle");
@@ -265,6 +278,7 @@ export function VoiceView() {
     if (!character || callActive) return;
     setTranscript([]);
     setErrorMessage(null);
+    setMicIssue(null);
     setMuted(false);
     setCallActive(true);
     activeRef.current = true;
@@ -307,8 +321,22 @@ export function VoiceView() {
   }
 
   if (!callActive) {
+    const messages = aiMessages(loadAppSettings().language);
     return (
       <div class="tc-voice-view">
+        {micIssue && (
+          <div class="tc-voice-mic-issue" role="alert">
+            <span>{micIssue === "denied" ? messages.voiceMicDenied : messages.voiceMicUnavailable}</span>
+            <div class="tc-voice-mic-actions">
+              <button type="button" class="tc-voice-start" onClick={() => requestNavigate("settings")}>
+                {messages.settings}
+              </button>
+              <button type="button" class="tc-voice-start" onClick={startCall}>
+                {messages.voiceRetry}
+              </button>
+            </div>
+          </div>
+        )}
         <div class="tc-voice-picker">
           <h2>通話するキャラクターを選択</h2>
           <div class="tc-voice-picker-list">
@@ -327,7 +355,7 @@ export function VoiceView() {
           </div>
         </div>
         {errorMessage && <div class="tc-voice-error">{errorMessage}</div>}
-        <button type="button" class="tc-voice-start" onClick={startCall} disabled={!character}>
+        <button type="button" class="tc-voice-start" onClick={startCall} disabled={!character || micIssue !== null}>
           <PhoneCall size={18} />
           通話を開始
         </button>
