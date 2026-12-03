@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../app";
 import { AppSettingsProvider, useAppSettings } from "../hooks/useAppSettings";
 import messages from "../i18n/catalog.json";
+import { aiMessages } from "../i18n/ai";
 import firstRunMessages from "../i18n/firstRun.json";
 import { LANGUAGES, saveAppSettings, type Language } from "../lib/appSettings";
 import { connectCatalog, fetchAndImportCatalogCid, listCatalogEntries } from "../lib/catalog";
@@ -143,6 +144,8 @@ it.each([
   expect(await main.findByText(messages[language].connected)).toBeTruthy();
   expect(main.getByRole("heading", { level: 2, name: title })).toBeTruthy();
   expect(main.getByRole("heading", { level: 3, name: activity })).toBeTruthy();
+  expect(main.queryByText(aiMessages(language).plazaNeedsCharacters)).toBeNull();
+  expect(main.queryByText(aiMessages(language).plazaNeedsModel)).toBeNull();
   expect(main.getByRole("heading", { level: 3, name: directory })).toBeTruthy();
   expect(main.getByRole("button", { name: swap }).getAttribute("title")).toBe(swap);
   expect(main.getByText(importLabel).closest("summary")).toBeTruthy();

@@ -58,7 +58,7 @@ interface PlazaLogEntry {
   text: string;
 }
 
-export function PlazaStage() {
+export function PlazaStage({ characterCount }: { characterCount: number }) {
   const [actors, setActors] = useState<PlazaActor[]>([]);
   const [loadingActors, setLoadingActors] = useState(true);
   const [phase, setPhase] = useState<PlazaTalkPhase>("idle");
@@ -163,7 +163,7 @@ export function PlazaStage() {
   const { language } = loadAppSettings();
   const messages = aiMessages(language);
   const catalog = catalogMessages[language];
-  const characterGuidance = !loadingActors && actors.length < 2 && (
+  const characterGuidance = characterCount === 1 && (
     <div class="cat-empty-state">
       <Trees size={22} />
       <p class="cat-empty">{messages.plazaNeedsCharacters}</p>
@@ -211,7 +211,7 @@ export function PlazaStage() {
               ログ
             </button>
           )}
-          {!llmReady ? (
+          {!llmReady ? (characterCount >= 2 && (
             <>
               <span class="cat-hint cat-plaza-hint">{messages.plazaNeedsModel}</span>
               <button
@@ -222,7 +222,7 @@ export function PlazaStage() {
                 {messages.settings}
               </button>
             </>
-          ) : phase === "ended" ? (
+          )) : phase === "ended" ? (
             // A natural end (all turns used / no next speaker) gets its own
             // small "終わりました" + restart affordance instead of silently
             // reverting to the pre-talk look — see onDone above.
@@ -266,7 +266,7 @@ export function PlazaStage() {
 
       {talkError && <p class="cat-status cat-status-error">{talkError}</p>}
 
-      {actors.length === 1 && characterGuidance}
+      {actors.length > 0 && characterGuidance}
       <div class="cat-plaza-scene">
         {actors.length === 0 ? characterGuidance : (
           actors.map((actor) => {

@@ -379,7 +379,7 @@ export function CatalogView({ openSample, onSampleOpened }: {
         </section>
       )}
 
-      <PlazaStage />
+      <PlazaStage characterCount={importedIds.size} />
 
       <section class="cat-panel cat-directory">
         <div class="cat-panel-head">

@@ -28,7 +28,7 @@ function* elements(children: ComponentChildren): Generator<ReturnType<typeof Pla
 
 describe.each(LANGUAGES)("PlazaStage (%s)", (language) => {
   it.each([
-    { count: 0, llmReady: true, destination: "characters" },
+    { count: 1, llmReady: false, destination: "characters" },
     { count: 1, llmReady: true, destination: "characters" },
     { count: 2, llmReady: false, destination: "settings" },
   ] as const)("guides users to $destination with $count characters and model ready: $llmReady", ({
@@ -50,8 +50,10 @@ describe.each(LANGUAGES)("PlazaStage (%s)", (language) => {
 
     const messages = aiMessages(language);
     const guidance = destination === "characters" ? messages.plazaNeedsCharacters : messages.plazaNeedsModel;
-    const rendered = [...elements(PlazaStage())];
+    const rendered = [...elements(PlazaStage({ characterCount: count }))];
     expect(rendered.some((node) => node.props.children === guidance)).toBe(true);
+    const otherGuidance = destination === "characters" ? messages.plazaNeedsModel : messages.plazaNeedsCharacters;
+    expect(rendered.some((node) => node.props.children === otherGuidance)).toBe(false);
     expect(rendered.filter((node) => node.props.class === "cat-plaza-slot")).toHaveLength(count);
     const button = rendered.find((node) => node.type === "button" &&
       toChildArray(node.props.children).includes(messages[destination]));
