@@ -1,11 +1,11 @@
-// Checks every locale catalog in src/i18n (not only the AI strings).
+// Checks every locale catalog in src/i18n and its subfolders (not only the AI strings).
 // The same check runs as part of `npm test` via src/i18n/catalogs.test.ts.
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
 const dir = new URL('../src/i18n/', import.meta.url);
 const locales = ['en', 'ja', 'zh-CN', 'zh-TW'];
 const placeholders = text => [...text.matchAll(/\{([^}]+)\}/g)].map(m => m[1]).sort();
-const files = fs.readdirSync(dir).filter(f => f.endsWith('.json')).sort();
+const files = fs.readdirSync(dir, { recursive: true }).map(String).filter(f => f.endsWith('.json')).sort();
 for (const file of files) {
   const catalogs = JSON.parse(fs.readFileSync(new URL(file, dir), 'utf8'));
   assert.deepEqual(Object.keys(catalogs).sort(), [...locales].sort(), file + ' locales');
