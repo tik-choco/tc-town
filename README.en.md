@@ -4,6 +4,15 @@
 
 TC Town is a web app for conversations with characters and supports VRM avatars. Create your own characters, develop their personalities, and chat with them by text or voice. The app is built with Preact, TypeScript, and Vite.
 
+## 30-second quick start
+
+When you first open TC Town, close the welcome guide to see the plaza, labeled **ひろば**. Pick either option.
+
+- Click **Try a sample conversation**, then choose a reply to talk to Mina.
+- Click **Create a character**, enter a name, and press Enter.
+
+Both options work without setting up a model or connecting to the plaza.
+
 ## Main features
 
 - **Create and manage characters** — Edit character sheets with names, personalities, speaking styles, preferences, and relationships. Use an image or a VRM model as an avatar.
