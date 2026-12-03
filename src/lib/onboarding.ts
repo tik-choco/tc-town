@@ -40,10 +40,10 @@ export function shouldShowOnboarding(): boolean {
 
 // --- Re-open requests (settings screen -> app shell) ------------------------
 
-const listeners = new Set<() => void>();
+const listeners = new Set<(trigger?: HTMLElement) => void>();
 
 /** App shell subscribes once; returns an unsubscribe fn. */
-export function subscribeOnboardingRequests(listener: () => void): () => void {
+export function subscribeOnboardingRequests(listener: (trigger?: HTMLElement) => void): () => void {
   listeners.add(listener);
   return () => {
     listeners.delete(listener);
@@ -51,10 +51,10 @@ export function subscribeOnboardingRequests(listener: () => void): () => void {
 }
 
 /** Asks the app shell to open the onboarding wizard (e.g. from settings). */
-export function requestOnboarding(): void {
+export function requestOnboarding(trigger?: HTMLElement): void {
   for (const listener of listeners) {
     try {
-      listener();
+      listener(trigger);
     } catch (error) {
       console.warn("onboarding: listener threw", error);
     }

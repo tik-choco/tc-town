@@ -71,12 +71,14 @@ export function App() {
 
   // First-run wizard: shown once on a fresh install, and re-openable from the
   // settings screen. Closing it (any path) marks onboarding done.
-  const [showOnboarding, setShowOnboarding] = useState(() => shouldShowOnboarding())
-  useEffect(() => subscribeOnboardingRequests(() => setShowOnboarding(true)), [])
+  const [onboarding, setOnboarding] = useState<{ trigger?: HTMLElement } | null>(() =>
+    shouldShowOnboarding() ? {} : null,
+  )
+  useEffect(() => subscribeOnboardingRequests((trigger) => setOnboarding({ trigger })), [])
 
   function closeOnboarding() {
     markOnboardingDone()
-    setShowOnboarding(false)
+    setOnboarding(null)
   }
 
   return (
@@ -115,7 +117,7 @@ export function App() {
           {view === 'settings' && <SettingsView />}
         </div>
       </main>
-      {showOnboarding && <Onboarding onClose={closeOnboarding} />}
+      {onboarding && <Onboarding onClose={closeOnboarding} trigger={onboarding.trigger} />}
     </div>
   )
 }

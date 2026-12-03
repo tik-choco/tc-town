@@ -43,7 +43,7 @@ export function SettingsView() {
       <label class="tc-field"><span>{t.theme}</span><select value={theme} onChange={e => setTheme(e.currentTarget.value as Theme)}>{(['light', 'dark', 'system'] as const).map(value => <option value={value}>{t[value]}</option>)}</select></label>
       <label class="tc-field"><span>{t.language}</span><select value={language} onChange={e => setLanguage(e.currentTarget.value as Language)}>{LANGUAGES.map(value => <option value={value}>{{ ja: '日本語', en: 'English', 'zh-CN': '简体中文', 'zh-TW': '繁體中文' }[value]}</option>)}</select></label>
     </section>}
-    {section === 'onboarding' && <section class="tc-settings-section" role="tabpanel"><button class="tc-btn" onClick={requestOnboarding}>{t.guide}</button></section>}
+    {section === 'onboarding' && <section class="tc-settings-section" role="tabpanel"><button class="tc-btn" onClick={(event) => requestOnboarding(event.currentTarget)}>{t.guide}</button></section>}
     {section === 'vault' && <div class="tc-settings-section tc-vault-settings" role="tabpanel" style={{ colorScheme: resolvedTheme }}>
       {pendingLink && <div class="mv-panel tc-vault-link" role="group" aria-label={vaultMessage(language, 'confirm')}>
         <h2>{vaultMessage(language, 'import')}</h2>

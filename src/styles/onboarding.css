@@ -2,23 +2,17 @@
    above the app shell. Uses the shared design tokens from src/index.css so it
    tracks light/dark automatically. */
 
-.ob-overlay {
-  position: fixed;
-  inset: 0;
+.ob-card::backdrop {
   background: var(--overlay);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: var(--space-5);
-  z-index: var(--z-modal);
   animation: tc-ob-overlay-in var(--dur-med) var(--ease-out);
 }
 
-.ob-card {
-  position: relative;
-  width: 100%;
+.ob-card[open] {
+  width: calc(100% - var(--space-5) * 2);
   max-width: 600px;
   max-height: min(90vh, 720px);
+  margin: auto;
+  padding: 0;
   display: flex;
   flex-direction: column;
   background: var(--surface);
@@ -27,6 +21,15 @@
   box-shadow: var(--shadow-modal);
   overflow: hidden;
   animation: tc-ob-card-in var(--dur-med) var(--ease-out);
+}
+
+.ob-dialog-title {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
 }
 
 @keyframes tc-ob-overlay-in {

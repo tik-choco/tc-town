@@ -23,10 +23,12 @@
   },
   "devDependencies": {
     "@preact/preset-vite": "^2.10.5",
+    "@testing-library/preact": "^3.2.4",
     "@types/node": "^24.13.2",
     "@types/three": "^0.180.0",
     "dotenv": "^16.4.7",
     "fake-indexeddb": "^6.2.8",
+    "happy-dom": "^21.0.4",
     "typescript": "~6.0.2",
     "vite": "^8.1.1",
     "vitest": "^4.1.9"
