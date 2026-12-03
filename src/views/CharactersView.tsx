@@ -58,7 +58,10 @@ import { roomIdFromBaseUrl } from '@tik-choco/mistai/llm-config';
 import { rooms } from '../lib/network';
 import { localSettingsAdapter, loadProviderSettings } from '../lib/llmSettings';
 import { useAppSettings } from '../hooks/useAppSettings';
+import { requestNavigate } from "../lib/navigation";
+import { setPendingChatCharacterId } from "./ChatView";
 import { aiMessages } from '../i18n/ai';
+import characterMessages from "../i18n/characters.json";
 import importMessages from "../i18n/characterImport.json";
 import firstRunMessages from "../i18n/firstRun.json";
 import "../styles/characters.css";
@@ -701,6 +704,17 @@ export function CharactersView({ focusName = false }: { focusName?: boolean } = 
                   <h2>{draft.sheet.name || "無名"}</h2>
                 </div>
                 <div class="cv-panel-actions">
+                  <button
+                    class="cv-btn cv-btn-accent"
+                    type="button"
+                    onClick={() => {
+                      setPendingChatCharacterId(draft.id);
+                      requestNavigate("chat");
+                    }}
+                  >
+                    <MessageCircle size={16} aria-hidden="true" />
+                    {characterMessages[language].talk}
+                  </button>
                   <span class="cv-autosave-hint">変更は自動保存されます</span>
                   <button
                     class="cv-btn cv-btn-tonal"

@@ -7,6 +7,7 @@ import messages from "../i18n/catalog.json";
 import { LANGUAGES, saveAppSettings, type Language } from "../lib/appSettings";
 import { connectCatalog, fetchAndImportCatalogCid, listCatalogEntries } from "../lib/catalog";
 import { createCharacter, listCharacters } from "../lib/characterStorage";
+import { getSession, listSessions } from "../lib/conversation";
 import { requestOnboarding } from "../lib/onboarding";
 import { requestChatCompletion } from "../lib/llm";
 
@@ -35,6 +36,35 @@ afterEach(() => {
   localStorage.clear();
   history.replaceState(null, "", "/");
   vi.resetAllMocks();
+});
+
+it.each([
+  ["ja", "会話する", "会話"],
+  ["en", "Talk", "Conversation"],
+  ["zh-CN", "开始对话", "对话"],
+] as const)("opens an empty Chat with the selected saved character in %s", async (language, talk, chat) => {
+  saveAppSettings({ language, theme: "light" });
+  createCharacter("First character");
+  const second = createCharacter("Second character");
+
+  render(<AppSettingsProvider><App /></AppSettingsProvider>);
+  fireEvent.click(screen.getByRole("button", { name: /Second character/ }));
+  const action = screen.getByRole<HTMLButtonElement>("button", { name: talk, exact: true });
+  expect(action.tagName).toBe("BUTTON");
+  expect(action.disabled).toBe(false);
+  expect(action.tabIndex).toBe(0);
+  action.focus();
+  expect(document.activeElement).toBe(action);
+  fireEvent.click(action);
+
+  expect(within(screen.getByRole("navigation")).getByRole("button", { name: chat, exact: true })
+    .getAttribute("aria-current")).toBe("page");
+  expect(await screen.findByRole("button", { name: "Second character" })).toBeTruthy();
+  const sessions = listSessions();
+  expect(sessions).toHaveLength(1);
+  expect(sessions[0].participantIds).toEqual([second.id]);
+  expect((await getSession(sessions[0].id))?.transcript).toEqual([]);
+  expect(requestChatCompletion).not.toHaveBeenCalled();
 });
 
 it.each([
