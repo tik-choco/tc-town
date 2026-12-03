@@ -1,6 +1,9 @@
 {
   "en": {
     "settings": "Settings",
+    "characters": "Characters",
+    "plazaNeedsCharacters": "Plaza conversations need at least two characters. Add characters to get started.",
+    "plazaNeedsModel": "Set up a model for Plaza conversation in Settings > AI > Tasks.",
     "appearance": "Appearance",
     "ai": "AI",
     "onboarding": "Getting started",
@@ -43,6 +46,9 @@
   },
   "ja": {
     "settings": "設定",
+    "characters": "キャラクター",
+    "plazaNeedsCharacters": "ひろばの会話には2人以上のキャラクターが必要です。キャラクターを追加してください。",
+    "plazaNeedsModel": "設定 > AI > タスクで、ひろばの会話に使うモデルを設定してください。",
     "appearance": "表示",
     "ai": "AI",
     "onboarding": "はじめに",
@@ -85,6 +91,9 @@
   },
   "zh-CN": {
     "settings": "设置",
+    "characters": "角色",
+    "plazaNeedsCharacters": "广场对话至少需要两个角色。请先添加角色。",
+    "plazaNeedsModel": "请在设置 > AI > 任务中配置广场对话使用的模型。",
     "appearance": "外观",
     "ai": "AI",
     "onboarding": "入门",
@@ -127,6 +136,9 @@
   },
   "zh-TW": {
     "settings": "設定",
+    "characters": "角色",
+    "plazaNeedsCharacters": "廣場對話至少需要兩個角色。請先新增角色。",
+    "plazaNeedsModel": "請在設定 > AI > 任務中設定廣場對話使用的模型。",
     "appearance": "外觀",
     "ai": "AI",
     "onboarding": "入門",

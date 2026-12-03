@@ -20,6 +20,8 @@ import {
   type PlazaActor,
   type PlazaTalkHandle,
 } from "../lib/plaza";
+import { aiMessages } from "../i18n/ai";
+import { loadAppSettings } from "../lib/appSettings";
 import { CharacterAvatar } from "../components/CharacterAvatar";
 import { emptyCharacterSheet, DEFAULT_LLM_PROFILE_ID, type Character } from "../types";
 import { requestNavigate } from "../lib/navigation";
@@ -157,6 +159,21 @@ export function PlazaStage() {
   }
 
   const llmReady = hasConfiguredLlmProfile();
+  const messages = aiMessages(loadAppSettings().language);
+  const characterGuidance = !loadingActors && actors.length < 2 && (
+    <div class="cat-empty-state">
+      <Trees size={22} />
+      <p class="cat-empty">{messages.plazaNeedsCharacters}</p>
+      <button
+        class="cat-btn cat-btn-tonal"
+        type="button"
+        onClick={() => requestNavigate("characters")}
+      >
+        <UserPlus size={14} />
+        {messages.characters}
+      </button>
+    </div>
+  );
 
   return (
     <section class="cat-panel cat-plaza">
@@ -192,7 +209,16 @@ export function PlazaStage() {
             </button>
           )}
           {!llmReady ? (
-            <span class="cat-hint cat-plaza-hint">設定でLLMをつなぐと、ひろばのキャラたちがおしゃべりを始めます</span>
+            <>
+              <span class="cat-hint cat-plaza-hint">{messages.plazaNeedsModel}</span>
+              <button
+                class="cat-btn cat-btn-tonal"
+                type="button"
+                onClick={() => requestNavigate("settings")}
+              >
+                {messages.settings}
+              </button>
+            </>
           ) : phase === "ended" ? (
             // A natural end (all turns used / no next speaker) gets its own
             // small "終わりました" + restart affordance instead of silently
@@ -237,21 +263,9 @@ export function PlazaStage() {
 
       {talkError && <p class="cat-status cat-status-error">{talkError}</p>}
 
+      {actors.length === 1 && characterGuidance}
       <div class="cat-plaza-scene">
-        {!loadingActors && actors.length === 0 ? (
-          <div class="cat-empty-state">
-            <Trees size={22} />
-            <p class="cat-empty">まだ誰もいません。キャラを公開すると、ここに集まってきます</p>
-            <button
-              class="cat-btn cat-btn-tonal"
-              type="button"
-              onClick={() => requestNavigate("characters")}
-            >
-              <UserPlus size={14} />
-              キャラクターを作る
-            </button>
-          </div>
-        ) : (
+        {actors.length === 0 ? characterGuidance : (
           actors.map((actor) => {
             const isCurrent = bubbles.current?.actorKey === actor.key;
             const isPrevious = !isCurrent && bubbles.previous?.actorKey === actor.key;
