@@ -10,19 +10,19 @@ import '../styles/avatar.css'
 // Avatar chooser mounted by the character editor. Lets the user either upload
 // an image (stored in idbBlobStore) or pick / import a VRM model from the
 // shared library (schema-compatible with tc-vrm-viewer).
-export function AvatarPicker(props: { language: Language; avatar: Avatar | null; onChange: (avatar: Avatar | null) => void }) {
+export function AvatarPicker(props: { language: Language; avatar: Avatar | null; previewFailed?: boolean; onChange: (avatar: Avatar | null) => void }) {
   const imports = importMessages[props.language]
   const [tab, setTab] = useState<'image' | 'vrm'>(props.avatar?.kind === 'vrm' ? 'vrm' : 'image')
   const [models, setModels] = useState<VrmModelInfo[]>([])
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<keyof typeof imports | null>(null)
   const imageInputRef = useRef<HTMLInputElement>(null)
   const vrmInputRef = useRef<HTMLInputElement>(null)
 
   const refreshModels = () => {
     listVrmModels()
       .then(setModels)
-      .catch(() => setError('モデル一覧の読み込みに失敗しました'))
+      .catch(() => setError('vrmListFailed'))
   }
 
   useEffect(() => {
@@ -48,7 +48,7 @@ export function AvatarPicker(props: { language: Language; avatar: Avatar | null;
       if (currentImageKey && !/^f:[0-9a-f]{64}$/.test(currentImageKey)) await deleteBlob(currentImageKey).catch(() => {})
       props.onChange({ kind: 'image', blobKey, mime: file.type || 'image/png' })
     } catch {
-      setError('画像の保存に失敗しました')
+      setError('avatarImageSaveFailed')
     } finally {
       setBusy(false)
     }
@@ -59,14 +59,14 @@ export function AvatarPicker(props: { language: Language; avatar: Avatar | null;
     setBusy(true)
     try {
       if (!await hasVrmManifest(file)) {
-        setError(imports.invalidVrm)
+        setError('invalidVrm')
         return
       }
       const info = await importVrmFile(file)
       refreshModels()
       selectModel(info)
     } catch {
-      setError(imports.vrmImportFailed)
+      setError('vrmImportFailed')
     } finally {
       setBusy(false)
     }
@@ -129,7 +129,8 @@ export function AvatarPicker(props: { language: Language; avatar: Avatar | null;
         </button>
       </div>
 
-      {error && <p class="tc-avatar-picker__error" role="alert">{error}</p>}
+      {error && <p class="tc-avatar-picker__error" role="alert">{imports[error]}</p>}
+      {props.previewFailed && <p class="tc-avatar-picker__error" role="alert">{imports.avatarPreviewFailed}</p>}
 
       {tab === 'image' ? (
         <div class="tc-avatar-picker__panel">
@@ -189,6 +190,7 @@ export function AvatarPicker(props: { language: Language; avatar: Avatar | null;
                     <button
                       type="button"
                       class={`tc-avatar-picker__item-select${active ? ' tc-avatar-picker__item-select--active' : ''}`}
+                      aria-label={model.name.trim() || 'VRM'}
                       aria-pressed={active}
                       onClick={() => selectModel(model)}
                     >

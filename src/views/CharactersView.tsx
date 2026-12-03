@@ -120,6 +120,7 @@ export function CharactersView() {
   const t = aiMessages(language);
   const [characters, setCharacters] = useState<Character[]>(() => listCharacters());
   const [selectedId, setSelectedId] = useState<string | null>(() => listCharacters()[0]?.id ?? null);
+  const [failedAvatar, setFailedAvatar] = useState<Character["avatar"]>(null);
   const [draft, setDraft] = useState<Character | null>(null);
   const [newName, setNewName] = useState("");
   const newNameInputRef = useRef<HTMLInputElement>(null);
@@ -693,7 +694,7 @@ export function CharactersView() {
             <section class="cv-panel cv-sheet">
               <header class="cv-panel-head">
                 <div class="cv-panel-title">
-                  <CharacterAvatar decorative character={draft} size={48} />
+                  <CharacterAvatar decorative character={draft} size={48} onLoadFailureChange={setFailedAvatar} />
                   <h2>{draft.sheet.name || "無名"}</h2>
                 </div>
                 <div class="cv-panel-actions">
@@ -853,7 +854,12 @@ export function CharactersView() {
 
               <div class="cv-field">
                 <label class="cv-label">アバター</label>
-                <AvatarPicker language={language} avatar={draft.avatar} onChange={(avatar) => updateTop("avatar", avatar)} />
+                <AvatarPicker
+                  language={language}
+                  avatar={draft.avatar}
+                  previewFailed={failedAvatar != null && failedAvatar.kind === draft.avatar?.kind && failedAvatar.blobKey === draft.avatar.blobKey}
+                  onChange={(avatar) => updateTop("avatar", avatar)}
+                />
               </div>
 
               <div class="cv-field">

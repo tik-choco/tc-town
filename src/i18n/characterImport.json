@@ -6,7 +6,10 @@
     "jsonImportFailed": "キャラクターのインポートを完了できませんでした。ファイルを再度エクスポートしてからお試しください。",
     "invalidVrm": "有効なVRMモデルではありません。別の.vrmファイルを選んでください。",
     "vrmImportFailed": "VRMモデルを読み込めませんでした。ファイルが開けることを確認して、もう一度お試しください。",
-    "importVrm": "VRMをインポート"
+    "importVrm": "VRMをインポート",
+    "avatarPreviewFailed": "アバターを表示できませんでした。別の画像またはVRMモデルを選んでください。",
+    "vrmListFailed": "VRMモデル一覧を読み込めませんでした。",
+    "avatarImageSaveFailed": "画像の保存に失敗しました。"
   },
   "en": {
     "importJson": "Import JSON",
@@ -15,7 +18,10 @@
     "jsonImportFailed": "Could not finish importing characters. Export a fresh copy of the file and try again.",
     "invalidVrm": "This file is not a valid VRM model. Choose another .vrm file.",
     "vrmImportFailed": "Could not import the VRM model. Check that the file can be opened and try again.",
-    "importVrm": "Import VRM"
+    "importVrm": "Import VRM",
+    "avatarPreviewFailed": "Could not display this avatar. Choose another image or VRM model.",
+    "vrmListFailed": "Could not load saved VRM models.",
+    "avatarImageSaveFailed": "Could not save the image."
   },
   "zh-CN": {
     "importJson": "导入 JSON",
@@ -24,7 +30,10 @@
     "jsonImportFailed": "无法完成角色导入。请重新导出文件后再试。",
     "invalidVrm": "此文件不是有效的 VRM 模型。请选择其他 .vrm 文件。",
     "vrmImportFailed": "无法导入 VRM 模型。请确认文件可以打开，然后重试。",
-    "importVrm": "导入 VRM"
+    "importVrm": "导入 VRM",
+    "avatarPreviewFailed": "无法显示此头像。请选择其他图片或 VRM 模型。",
+    "vrmListFailed": "无法加载已保存的 VRM 模型。",
+    "avatarImageSaveFailed": "无法保存图片。"
   },
   "zh-TW": {
     "importJson": "匯入 JSON",
@@ -33,6 +42,9 @@
     "jsonImportFailed": "無法完成角色匯入。請重新匯出檔案後再試。",
     "invalidVrm": "此檔案不是有效的 VRM 模型。請選擇其他 .vrm 檔案。",
     "vrmImportFailed": "無法匯入 VRM 模型。請確認檔案可以開啟，然後再試一次。",
-    "importVrm": "匯入 VRM"
+    "importVrm": "匯入 VRM",
+    "avatarPreviewFailed": "無法顯示此頭像。請選擇其他圖片或 VRM 模型。",
+    "vrmListFailed": "無法載入已儲存的 VRM 模型。",
+    "avatarImageSaveFailed": "無法儲存圖片。"
   }
 }

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import type { VRM } from '@pixiv/three-vrm'
-import type { Character, ImageAvatar, VrmAvatar } from '../types'
+import type { Avatar, Character, ImageAvatar, VrmAvatar } from '../types'
 import { getBlob, subscribeBlob } from '../lib/idbBlobStore'
 import { loadVrmForAvatar, disposeVrm } from '../vrm/loader'
 import type { AvatarScene } from '../vrm/stage'
@@ -29,6 +29,7 @@ const DEFAULT_VRM_UPPER_ASPECT = 3 / 5
 
 export function CharacterAvatar(props: {
   character: Character
+  onLoadFailureChange?: (avatar: Avatar | null) => void
   decorative?: boolean
   speaking?: boolean
   size?: number
@@ -63,6 +64,7 @@ export function CharacterAvatar(props: {
     return (
       <ImageAvatarView
         avatar={avatar}
+        onLoadFailureChange={props.onLoadFailureChange}
         size={size}
         aspect={props.aspect ?? 1}
         speaking={props.speaking}
@@ -77,6 +79,7 @@ export function CharacterAvatar(props: {
     return (
       <VrmBustView
         avatar={avatar}
+        onLoadFailureChange={props.onLoadFailureChange}
         character={props.character}
         size={size}
         aspect={
@@ -146,7 +149,7 @@ function useBlobRevision(key: string): number {
   return revision
 }
 
-function ImageAvatarView(props: { avatar: ImageAvatar; size: number; aspect: number; speaking?: boolean; initial: string; label: string; shape: AvatarShape; fill?: boolean }) {
+function ImageAvatarView(props: { avatar: ImageAvatar; onLoadFailureChange?: (avatar: Avatar | null) => void; size: number; aspect: number; speaking?: boolean; initial: string; label: string; shape: AvatarShape; fill?: boolean }) {
   const [url, setUrl] = useState<string | null>(null)
   const blobRevision = useBlobRevision(props.avatar.blobKey)
 
@@ -155,11 +158,17 @@ function ImageAvatarView(props: { avatar: ImageAvatar; size: number; aspect: num
     let cancelled = false
     getBlob(props.avatar.blobKey)
       .then((blob) => {
-        if (cancelled || !blob) return
+        if (cancelled) return
+        if (!blob) {
+          props.onLoadFailureChange?.(props.avatar)
+          return
+        }
         objectUrl = URL.createObjectURL(blob)
         setUrl(objectUrl)
       })
-      .catch(() => {})
+      .catch(() => {
+        if (!cancelled) props.onLoadFailureChange?.(props.avatar)
+      })
     return () => {
       cancelled = true
       if (objectUrl) URL.revokeObjectURL(objectUrl)
@@ -176,7 +185,13 @@ function ImageAvatarView(props: { avatar: ImageAvatar; size: number; aspect: num
       aria-hidden={props.label ? undefined : true}
     >
       {url ? (
-        <img class="tc-avatar__img" src={url} alt={props.label} />
+        <img
+          class="tc-avatar__img"
+          src={url}
+          alt={props.label}
+          onLoad={() => props.onLoadFailureChange?.(null)}
+          onError={() => props.onLoadFailureChange?.(props.avatar)}
+        />
       ) : (
         <span class="tc-avatar__initial" style={{ fontSize: props.size * 0.4 }}>
           {props.initial}
@@ -188,6 +203,7 @@ function ImageAvatarView(props: { avatar: ImageAvatar; size: number; aspect: num
 
 function VrmBustView(props: {
   avatar: VrmAvatar
+  onLoadFailureChange?: (avatar: Avatar | null) => void
   character: Character
   size: number
   aspect: number
@@ -241,9 +257,10 @@ function VrmBustView(props: {
           () => getCharacterEmotion(characterId),
         )
         setReady(true)
+        props.onLoadFailureChange?.(null)
       })
       .catch(() => {
-        if (!cancelled) setReady(false)
+        if (!cancelled) props.onLoadFailureChange?.(props.avatar)
       })
 
     return () => {
