@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { Plus, Trash2, Globe, Users, FileText, Sparkles } from "lucide-preact";
 import type { WorldSetting } from "../lib/worlds";
-import { createWorld, deleteWorld, getWorld, listWorlds, saveWorld, subscribeWorlds } from "../lib/worlds";
+import { createWorld, deleteWorld, getWorld, listWorlds, saveWorld, subscribeWorlds, worldsLoadFailed } from "../lib/worlds";
 import { listCharacters, subscribeCharacters } from "../lib/characterStorage";
 import { requestChatCompletion } from "../lib/llm";
 import { type Character, type ChatMessage } from "../types";
 import { CharacterAvatar } from "../components/CharacterAvatar";
 import { useAppSettings } from "../hooks/useAppSettings";
 import firstRunMessages from "../i18n/firstRun.json";
+import storageMessages from "../i18n/worldsStorage.json";
 import "../styles/worlds.css";
 
 function inputValue(event: Event): string {
@@ -83,7 +84,10 @@ function buildEnrichMessages(draft: WorldSetting, members: Character[]): ChatMes
 export function WorldsView() {
   const { language } = useAppSettings();
   const firstRun = firstRunMessages[language];
+  const storageText = storageMessages[language];
   const [worlds, setWorlds] = useState<WorldSetting[]>(() => listWorlds());
+  // "load": stored worlds could not be read. "save": the last create/edit/delete could not be persisted.
+  const [storageError, setStorageError] = useState<"load" | "save" | null>(() => (worldsLoadFailed() ? "load" : null));
   const [characters, setCharacters] = useState<Character[]>(() => listCharacters());
   const [selectedId, setSelectedId] = useState<string | null>(() => listWorlds()[0]?.id ?? null);
   const [draft, setDraft] = useState<WorldSetting | null>(null);
@@ -99,6 +103,8 @@ export function WorldsView() {
   useEffect(() => {
     const refresh = () => {
       setWorlds(listWorlds());
+      const loadFailed = worldsLoadFailed();
+      setStorageError((prev) => (loadFailed ? "load" : prev === "load" ? null : prev));
       const found = getWorld(selectedRef.current);
       const previous = loadedRef.current;
       const editing = draftRef.current;
@@ -146,7 +152,13 @@ export function WorldsView() {
     // as a name is typed again.
     if (!current.name.trim()) return;
     dirtyRef.current = false;
-    saveWorld(current);
+    if (!saveWorld(current)) {
+      // Keep the edits pending so the next change retries the save.
+      dirtyRef.current = true;
+      setStorageError("save");
+      return;
+    }
+    setStorageError(null);
     setWorlds(listWorlds());
   }
 
@@ -191,6 +203,12 @@ export function WorldsView() {
     const name = newName.trim();
     if (!name) return;
     const world = createWorld(name);
+    if (!getWorld(world.id)) {
+      // Keep the typed name so the user can retry once storage is available.
+      setStorageError("save");
+      return;
+    }
+    setStorageError(null);
     setNewName("");
     setWorlds(listWorlds());
     setSelectedId(world.id);
@@ -208,7 +226,11 @@ export function WorldsView() {
     // Drop any pending auto-save so the deleted world can't be resurrected by
     // a debounced write firing after the delete.
     cancelAutoSave();
-    deleteWorld(draft.id);
+    if (!deleteWorld(draft.id)) {
+      setStorageError("save");
+      return;
+    }
+    setStorageError(null);
     setSelectedId(null);
     setWorlds(listWorlds());
   }
@@ -277,6 +299,11 @@ export function WorldsView() {
       </aside>
 
       <main class="wv-main">
+        {storageError && (
+          <p class="wv-status wv-status-error wv-storage-error" role="alert">
+            {storageError === "load" ? storageText.loadError : storageText.saveError}
+          </p>
+        )}
         {!draft ? (
           <div class="wv-placeholder">
             <span class="wv-placeholder-icon">

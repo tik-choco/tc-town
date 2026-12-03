@@ -1,0 +1,18 @@
+{
+  "ja": {
+    "loadError": "保存された世界観を読み込めませんでした。ブラウザのストレージが使えない状態（プライベートブラウズなど）か、データが壊れている可能性があります。",
+    "saveError": "世界観の変更を保存できませんでした。ブラウザのストレージの空き容量が不足しているか、利用できない状態（プライベートブラウズなど）の可能性があります。空き容量を確保してから、もう一度お試しください。"
+  },
+  "en": {
+    "loadError": "Your saved worlds could not be loaded. Browser storage may be unavailable (for example, in private browsing), or the saved data may be damaged.",
+    "saveError": "Your changes to this world could not be saved. Browser storage may be full or unavailable (for example, in private browsing). Free up some space, then try again."
+  },
+  "zh-CN": {
+    "loadError": "无法读取已保存的世界。浏览器存储可能不可用（例如处于隐私浏览模式），或者保存的数据可能已损坏。",
+    "saveError": "无法保存对世界的更改。浏览器存储空间可能已满或不可用（例如处于隐私浏览模式）。请释放一些空间后重试。"
+  },
+  "zh-TW": {
+    "loadError": "無法讀取已儲存的世界。瀏覽器儲存空間可能無法使用（例如處於私密瀏覽模式），或者儲存的資料可能已損毀。",
+    "saveError": "無法儲存對世界的變更。瀏覽器儲存空間可能已滿或無法使用（例如處於私密瀏覽模式）。請釋放一些空間後再試一次。"
+  }
+}

@@ -44,9 +44,17 @@ export function coerceWorld(value: unknown): WorldSetting | null {
   };
 }
 
+let lastReadFailed = false;
+
+/** True when the most recent read of the stored worlds failed (storage unavailable or unreadable data). */
+export function worldsLoadFailed(): boolean {
+  return lastReadFailed;
+}
+
 function readAll(): WorldSetting[] {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
+    lastReadFailed = false;
     if (!raw) return [];
     const parsed: unknown = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
@@ -57,18 +65,22 @@ function readAll(): WorldSetting[] {
     }
     return out;
   } catch {
+    lastReadFailed = true;
     return [];
   }
 }
 
-function writeAll(worlds: WorldSetting[]): void {
+/** Returns false when the worlds could not be persisted (e.g. storage full or unavailable). */
+function writeAll(worlds: WorldSetting[]): boolean {
   try {
     const before = readAll();
     trackMutation('worlds', worldItems(before), worldItems(worlds), { key: STORAGE_KEY, value: JSON.stringify(worlds) });
   } catch (error) {
     console.warn("worlds: failed to persist world settings", error);
+    return false;
   }
   notify();
+  return true;
 }
 
 // --- Subscribe / notify -----------------------------------------------------
@@ -117,7 +129,8 @@ export function getWorld(id: string | undefined | null): WorldSetting | undefine
   return readAll().find((w) => w.id === id);
 }
 
-export function saveWorld(world: WorldSetting): void {
+/** Returns false when the change could not be persisted. */
+export function saveWorld(world: WorldSetting): boolean {
   const all = readAll();
   const next: WorldSetting = { ...world, updatedAt: new Date().toISOString() };
   const index = all.findIndex((w) => w.id === world.id);
@@ -126,14 +139,15 @@ export function saveWorld(world: WorldSetting): void {
   } else {
     all[index] = next;
   }
-  writeAll(all);
+  return writeAll(all);
 }
 
-export function deleteWorld(id: string): void {
+/** Returns false when the deletion could not be persisted. */
+export function deleteWorld(id: string): boolean {
   const all = readAll();
   const remaining = all.filter((w) => w.id !== id);
-  if (remaining.length === all.length) return;
-  writeAll(remaining);
+  if (remaining.length === all.length) return true;
+  return writeAll(remaining);
 }
 
 function generateId(): string {

@@ -14,7 +14,7 @@ vi.mock("preact/hooks", () => ({
 }));
 vi.mock("../hooks/useAppSettings", () => ({ useAppSettings: vi.fn() }));
 vi.mock("../lib/characterStorage", () => ({ listCharacters: () => [] }));
-vi.mock("../lib/worlds", () => ({ listWorlds: () => [] }));
+vi.mock("../lib/worlds", () => ({ listWorlds: () => [], worldsLoadFailed: () => false }));
 vi.mock("../lib/network", () => ({ rooms: {} }));
 vi.mock("../lib/catalog", () => ({}));
 vi.mock("@tik-choco/mistai/preact", () => ({ useLlmConfig: () => ({ config: {} }) }));

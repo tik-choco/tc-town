@@ -288,6 +288,10 @@
   color: var(--danger);
 }
 
+.wv-storage-error {
+  margin: var(--space-3) var(--space-3) 0;
+}
+
 /* --- Member (所属キャラクター) list ----------------------------------------- */
 
 .wv-empty-inline {
