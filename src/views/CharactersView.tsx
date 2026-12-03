@@ -59,6 +59,7 @@ import { rooms } from '../lib/network';
 import { localSettingsAdapter, loadProviderSettings } from '../lib/llmSettings';
 import { useAppSettings } from '../hooks/useAppSettings';
 import { aiMessages } from '../i18n/ai';
+import firstRunMessages from "../i18n/firstRun.json";
 import "../styles/characters.css";
 
 interface SheetFieldDef {
@@ -113,11 +114,13 @@ function markPublishPromptDismissed(characterId: string): void {
 
 export function CharactersView() {
   const { language } = useAppSettings();
+  const firstRun = firstRunMessages[language];
   const t = aiMessages(language);
   const [characters, setCharacters] = useState<Character[]>(() => listCharacters());
   const [selectedId, setSelectedId] = useState<string | null>(() => listCharacters()[0]?.id ?? null);
   const [draft, setDraft] = useState<Character | null>(null);
   const [newName, setNewName] = useState("");
+  const newNameInputRef = useRef<HTMLInputElement>(null);
 
   const [interviewMsgs, setInterviewMsgs] = useState<InterviewMsg[]>([]);
   const [interviewInput, setInterviewInput] = useState("");
@@ -592,6 +595,7 @@ export function CharactersView() {
       <aside class="cv-sidebar">
         <div class="cv-create">
           <input
+            ref={newNameInputRef}
             class="cv-input"
             type="text"
             placeholder="新しいキャラクター名"
@@ -633,32 +637,25 @@ export function CharactersView() {
         {importError && <p class="cv-status cv-status-error">{importError}</p>}
 
         <div class="cv-list">
-          {characters.length === 0 ? (
-            <div class="cv-empty-state">
-              <Sparkles size={24} />
-              <p class="cv-empty">まだキャラクターがいません。名前を入力して作成しましょう。</p>
-            </div>
-          ) : (
-            characters.map((c) => (
-              <button
-                key={c.id}
-                type="button"
-                class={"cv-list-item" + (c.id === selectedId ? " is-active" : "")}
-                onClick={() => setSelectedId(c.id)}
-              >
-                <CharacterAvatar character={c} size={40} />
-                <span class="cv-list-meta">
-                  <span class="cv-list-name">{c.sheet.name || "無名"}</span>
-                  <span class="cv-list-summary">{c.sheet.summary || "（説明なし）"}</span>
+          {characters.map((c) => (
+            <button
+              key={c.id}
+              type="button"
+              class={"cv-list-item" + (c.id === selectedId ? " is-active" : "")}
+              onClick={() => setSelectedId(c.id)}
+            >
+              <CharacterAvatar character={c} size={40} />
+              <span class="cv-list-meta">
+                <span class="cv-list-name">{c.sheet.name || "無名"}</span>
+                <span class="cv-list-summary">{c.sheet.summary || "（説明なし）"}</span>
+              </span>
+              {sidebarScores[c.id] !== undefined && (
+                <span class="cv-eval-badge" title="キャラ完成度スコア">
+                  {sidebarScores[c.id]}
                 </span>
-                {sidebarScores[c.id] !== undefined && (
-                  <span class="cv-eval-badge" title="キャラ完成度スコア">
-                    {sidebarScores[c.id]}
-                  </span>
-                )}
-              </button>
-            ))
-          )}
+              )}
+            </button>
+          ))}
         </div>
       </aside>
 
@@ -668,7 +665,20 @@ export function CharactersView() {
             <span class="cv-placeholder-icon">
               <MessageCircle size={40} />
             </span>
-            <p>左のリストからキャラクターを選ぶか、新しく作成してください。</p>
+            {characters.length === 0 ? (
+              <>
+                <p>{firstRun.characters}</p>
+                <button
+                  class="cv-btn cv-btn-accent"
+                  type="button"
+                  onClick={() => newNameInputRef.current?.focus()}
+                >
+                  {firstRun.createCharacter}
+                </button>
+              </>
+            ) : (
+              <p>左のリストからキャラクターを選ぶか、新しく作成してください。</p>
+            )}
           </div>
         ) : (
           <div class="cv-editor-grid">

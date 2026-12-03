@@ -47,6 +47,7 @@ vi.mock('preact/hooks', () => ({
     }
   },
 }));
+vi.mock('../../hooks/useAppSettings', () => ({ useAppSettings: () => ({ language: 'ja' }) }));
 vi.mock('../../components/CharacterAvatar', () => ({ CharacterAvatar: () => null }));
 
 import { createVaultAdapter } from './adapter';

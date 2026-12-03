@@ -6,6 +6,8 @@ import { listCharacters, subscribeCharacters } from "../lib/characterStorage";
 import { requestChatCompletion } from "../lib/llm";
 import { type Character, type ChatMessage } from "../types";
 import { CharacterAvatar } from "../components/CharacterAvatar";
+import { useAppSettings } from "../hooks/useAppSettings";
+import firstRunMessages from "../i18n/firstRun.json";
 import "../styles/worlds.css";
 
 function inputValue(event: Event): string {
@@ -79,11 +81,14 @@ function buildEnrichMessages(draft: WorldSetting, members: Character[]): ChatMes
 
 /** World-setting management view — list + editor, mirrors CharactersView's layout (sidebar list + create, right-hand editor panel). */
 export function WorldsView() {
+  const { language } = useAppSettings();
+  const firstRun = firstRunMessages[language];
   const [worlds, setWorlds] = useState<WorldSetting[]>(() => listWorlds());
   const [characters, setCharacters] = useState<Character[]>(() => listCharacters());
   const [selectedId, setSelectedId] = useState<string | null>(() => listWorlds()[0]?.id ?? null);
   const [draft, setDraft] = useState<WorldSetting | null>(null);
   const [newName, setNewName] = useState("");
+  const newNameInputRef = useRef<HTMLInputElement>(null);
   const [enrichBusy, setEnrichBusy] = useState(false);
   const [enrichError, setEnrichError] = useState<string | null>(null);
   const selectedRef = useRef(selectedId);
@@ -235,6 +240,7 @@ export function WorldsView() {
       <aside class="wv-sidebar">
         <div class="wv-create">
           <input
+            ref={newNameInputRef}
             class="wv-input"
             type="text"
             placeholder="新しい世界観の名前"
@@ -251,29 +257,22 @@ export function WorldsView() {
         </div>
 
         <div class="wv-list">
-          {worlds.length === 0 ? (
-            <div class="wv-empty-state">
-              <Globe size={24} />
-              <p class="wv-empty">まだ世界観がありません。名前を入力して作成しましょう。</p>
-            </div>
-          ) : (
-            worlds.map((w) => (
-              <button
-                key={w.id}
-                type="button"
-                class={"wv-list-item" + (w.id === selectedId ? " is-active" : "")}
-                onClick={() => setSelectedId(w.id)}
-              >
-                <span class="wv-list-icon">
-                  <Globe size={18} />
-                </span>
-                <span class="wv-list-meta">
-                  <span class="wv-list-name">{w.name || "無題の世界"}</span>
-                  <span class="wv-list-summary">{w.description || "（説明なし）"}</span>
-                </span>
-              </button>
-            ))
-          )}
+          {worlds.map((w) => (
+            <button
+              key={w.id}
+              type="button"
+              class={"wv-list-item" + (w.id === selectedId ? " is-active" : "")}
+              onClick={() => setSelectedId(w.id)}
+            >
+              <span class="wv-list-icon">
+                <Globe size={18} />
+              </span>
+              <span class="wv-list-meta">
+                <span class="wv-list-name">{w.name || "無題の世界"}</span>
+                <span class="wv-list-summary">{w.description || "（説明なし）"}</span>
+              </span>
+            </button>
+          ))}
         </div>
       </aside>
 
@@ -283,7 +282,20 @@ export function WorldsView() {
             <span class="wv-placeholder-icon">
               <Globe size={40} />
             </span>
-            <p>左のリストから世界観を選ぶか、新しく作成してください。</p>
+            {worlds.length === 0 ? (
+              <>
+                <p>{firstRun.worlds}</p>
+                <button
+                  class="wv-btn wv-btn-accent"
+                  type="button"
+                  onClick={() => newNameInputRef.current?.focus()}
+                >
+                  {firstRun.createWorld}
+                </button>
+              </>
+            ) : (
+              <p>左のリストから世界観を選ぶか、新しく作成してください。</p>
+            )}
           </div>
         ) : (
           <section class="wv-panel">
