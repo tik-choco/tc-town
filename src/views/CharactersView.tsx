@@ -858,6 +858,7 @@ export function CharactersView() {
                       class={"cv-field-improve-btn" + (improvingField === field.key ? " loading" : "")}
                       onClick={() => void handleImproveField(field.key)}
                       disabled={improvingField !== null || !draft.sheet.name.trim()}
+                      aria-label={`「${field.label}」を改善`}
                       title={`「${field.label}」をAIでより良くする`}
                     >
                       <Wand size={13} />
