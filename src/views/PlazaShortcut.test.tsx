@@ -4,9 +4,10 @@ import { afterEach, expect, it, vi } from "vitest";
 import { App } from "../app";
 import { AppSettingsProvider } from "../hooks/useAppSettings";
 import messages from "../i18n/catalog.json";
-import { saveAppSettings } from "../lib/appSettings";
+import { LANGUAGES, saveAppSettings } from "../lib/appSettings";
 import { connectCatalog, fetchAndImportCatalogCid, listCatalogEntries } from "../lib/catalog";
 import { listCharacters } from "../lib/characterStorage";
+import { requestChatCompletion } from "../lib/llm";
 
 vi.mock("../lib/catalog", async (importOriginal) => ({
   ...await importOriginal<typeof import("../lib/catalog")>(),
@@ -23,6 +24,10 @@ vi.mock("@tik-choco/mistai/preact", async (importOriginal) => ({
   useLlmConfig: () => ({ config: { providers: [] } }),
 }));
 vi.mock("./PlazaStage", () => ({ PlazaStage: () => null }));
+vi.mock("../lib/llm", async (importOriginal) => ({
+  ...await importOriginal<typeof import("../lib/llm")>(),
+  requestChatCompletion: vi.fn(),
+}));
 
 afterEach(() => {
   cleanup();
@@ -66,6 +71,33 @@ it.each([
   fireEvent.input(name, { target: { value: "Local character" } });
   fireEvent.keyDown(name, { key: "Enter" });
   expect(listCharacters()[0]?.sheet.name).toBe("Local character");
+});
+
+it.each(LANGUAGES)("runs the sample conversation offline in %s", async (language) => {
+  expect(localStorage.length).toBe(0);
+  if (language !== "ja") saveAppSettings({ language, theme: "light" });
+  vi.mocked(connectCatalog).mockRejectedValue(new Error("offline"));
+
+  render(<AppSettingsProvider><App /></AppSettingsProvider>);
+  fireEvent.click(screen.getByRole("button", { name: "閉じる" }));
+
+  const copy = messages[language];
+  expect(await screen.findByText(copy.joinError)).toBeTruthy();
+  expect(screen.queryByText(copy.sampleGreeting)).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: copy.sampleAction }));
+  const sample = within(screen.getByRole("region", { name: copy.sampleAction }));
+  expect(sample.getByText(copy.sampleGreeting)).toBeTruthy();
+
+  fireEvent.click(sample.getByRole("button", { name: copy.sampleGardenReply }));
+  expect(sample.getByRole("status").textContent).toBe(copy.sampleGardenResponse);
+  fireEvent.click(sample.getByRole("button", { name: copy.sampleFountainReply }));
+  expect(sample.getByRole("status").textContent).toBe(copy.sampleFountainResponse);
+  expect(requestChatCompletion).not.toHaveBeenCalled();
+  expect(listCharacters()).toEqual([]);
+
+  fireEvent.click(sample.getByRole("button", { name: copy.createCharacter }));
+  const name = screen.getByPlaceholderText("新しいキャラクター名");
+  await waitFor(() => expect(document.activeElement).toBe(name));
 });
 
 it("keeps a catalog share link recoverable until import succeeds", async () => {

@@ -9,7 +9,13 @@
     "joinError": "ひろばに接続できなかったため、公開キャラクターの一覧を更新できません。ネット接続を確認して、再接続してください。",
     "reconnect": "再接続",
     "importError": "キャラクターを取り込めませんでした。共有したユーザーがオフラインか、共有リンクが無効な可能性があります。時間をおいて再試行するか、共有リンクを確認してください。",
-    "invalidShareLink": "有効な共有リンクまたはCIDを入力してください。"
+    "invalidShareLink": "有効な共有リンクまたはCIDを入力してください。",
+    "sampleAction": "おためし会話",
+    "sampleGreeting": "ミナ：こんにちは！ ひろばへようこそ。どこへ行ってみたい？",
+    "sampleGardenReply": "庭を見てみたい",
+    "sampleFountainReply": "噴水を見てみたい",
+    "sampleGardenResponse": "ミナ：庭ならこっち！ ちょうど花が咲き始めたよ。",
+    "sampleFountainResponse": "ミナ：噴水なら広場の真ん中だよ。一緒に行こう！"
   },
   "en": {
     "connecting": "Connecting…",
@@ -21,7 +27,13 @@
     "joinError": "Couldn’t connect to the catalog, so the shared character list can’t refresh. Check your internet connection and reconnect.",
     "reconnect": "Reconnect",
     "importError": "Couldn’t import the character. The person who shared it may be offline, or the share link may be invalid. Try again later or check the link.",
-    "invalidShareLink": "Enter a valid share link or CID."
+    "invalidShareLink": "Enter a valid share link or CID.",
+    "sampleAction": "Try a sample conversation",
+    "sampleGreeting": "Mina: Hi! Welcome to the plaza. Where would you like to go?",
+    "sampleGardenReply": "I’d like to see the garden",
+    "sampleFountainReply": "I’d like to see the fountain",
+    "sampleGardenResponse": "Mina: The garden is this way! The flowers just started blooming.",
+    "sampleFountainResponse": "Mina: The fountain is in the middle of the plaza. Let’s go together!"
   },
   "zh-CN": {
     "connecting": "正在连接…",
@@ -33,7 +45,13 @@
     "joinError": "无法连接到角色广场，因此无法刷新共享角色列表。请检查网络连接，然后重新连接。",
     "reconnect": "重新连接",
     "importError": "无法导入角色。分享者可能不在线，或者分享链接无效。请稍后重试，或检查链接。",
-    "invalidShareLink": "请输入有效的分享链接或 CID。"
+    "invalidShareLink": "请输入有效的分享链接或 CID。",
+    "sampleAction": "试试示例对话",
+    "sampleGreeting": "米娜：你好！欢迎来到广场。你想去哪里逛逛？",
+    "sampleGardenReply": "我想看看花园",
+    "sampleFountainReply": "我想看看喷泉",
+    "sampleGardenResponse": "米娜：花园在这边！花刚刚开呢。",
+    "sampleFountainResponse": "米娜：喷泉就在广场中央。我们一起去吧！"
   },
   "zh-TW": {
     "connecting": "正在連線…",
@@ -45,6 +63,12 @@
     "joinError": "無法連線至角色廣場，因此無法重新整理共享角色清單。請檢查網路連線，然後重新連線。",
     "reconnect": "重新連線",
     "importError": "無法匯入角色。分享者可能不在線上，或者分享連結無效。請稍後再試，或檢查連結。",
-    "invalidShareLink": "請輸入有效的分享連結或 CID。"
+    "invalidShareLink": "請輸入有效的分享連結或 CID。",
+    "sampleAction": "試試範例對話",
+    "sampleGreeting": "米娜：你好！歡迎來到廣場。你想去哪裡逛逛？",
+    "sampleGardenReply": "我想看看花園",
+    "sampleFountainReply": "我想看看噴泉",
+    "sampleGardenResponse": "米娜：花園在這邊！花剛剛開呢。",
+    "sampleFountainResponse": "米娜：噴泉就在廣場中央。我們一起去吧！"
   }
 }

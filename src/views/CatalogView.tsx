@@ -77,6 +77,8 @@ function goToChat(characterId: string) {
 export function CatalogView() {
   const { language } = useAppSettings();
   const messages = catalogMessages[language];
+  const [sampleOpen, setSampleOpen] = useState(false);
+  const [sampleReply, setSampleReply] = useState<"garden" | "fountain" | null>(null);
   const [entries, setEntries] = useState<CatalogEntry[]>(() => listCatalogEntries());
   const [connectStatus, setConnectStatus] = useState<ConnectStatus>("connecting");
   // Set by beginConnect() each time it (re)starts an attempt; the effect
@@ -286,6 +288,7 @@ export function CatalogView() {
   // import or a result to show (see the pending-cid effect's comment above)
   // — so the rendered `open` state ORs the user's own toggle with that.
   const shareDetailsOpen = shareOpen || shareBusy || shareMessage !== null;
+  const createCharacter = () => requestNavigate("characters", { focusCharacterName: true });
 
   return (
     <div class="cat-root">
@@ -300,9 +303,17 @@ export function CatalogView() {
             <button
               class="cat-btn cat-btn-accent"
               type="button"
-              onClick={() => requestNavigate("characters", { focusCharacterName: true })}
+              onClick={createCharacter}
             >
               {messages.createCharacter}
+            </button>
+            <button
+              class="cat-btn cat-btn-tonal"
+              type="button"
+              aria-expanded={sampleOpen}
+              onClick={() => setSampleOpen(!sampleOpen)}
+            >
+              {messages.sampleAction}
             </button>
           </div>
         )}
@@ -317,6 +328,29 @@ export function CatalogView() {
           {connectStatus === "error" && messages.disconnected}
         </span>
       </header>
+      {importedIds.size === 0 && sampleOpen && (
+        <section class="cat-panel" aria-label={messages.sampleAction}>
+          <p>{messages.sampleGreeting}</p>
+          <div class="cat-first-character">
+            <button class="cat-btn cat-btn-tonal" type="button" aria-pressed={sampleReply === "garden"} onClick={() => setSampleReply("garden")}>
+              {messages.sampleGardenReply}
+            </button>
+            <button class="cat-btn cat-btn-tonal" type="button" aria-pressed={sampleReply === "fountain"} onClick={() => setSampleReply("fountain")}>
+              {messages.sampleFountainReply}
+            </button>
+          </div>
+          <div role="status">
+            {sampleReply && (sampleReply === "garden" ? messages.sampleGardenResponse : messages.sampleFountainResponse)}
+          </div>
+          {sampleReply && (
+            <div>
+              <button class="cat-btn cat-btn-accent" type="button" onClick={createCharacter}>
+                {messages.createCharacter}
+              </button>
+            </div>
+          )}
+        </section>
+      )}
       {connectStatus === "error" && (
         <div class="cat-conn-error">
           <p class="cat-status cat-status-error" role="alert">{messages.joinError}</p>
