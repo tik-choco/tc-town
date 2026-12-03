@@ -45,7 +45,6 @@ function resolveInitialView(): AppView {
   const cid = parseCatalogShareInput(location.hash)
   if (cid) {
     setPendingCatalogShareCid(cid)
-    history.replaceState(null, '', location.pathname + location.search)
     return 'catalog'
   }
   if (hasPendingVaultLink()) return 'settings'

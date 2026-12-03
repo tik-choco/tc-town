@@ -257,6 +257,9 @@ export function CatalogView() {
     setShareMessage(null);
     try {
       const result = await fetchAndImportCatalogCid(rawCid);
+      if (parseCatalogShareInput(location.hash) === rawCid) {
+        history.replaceState(history.state, "", location.pathname + location.search);
+      }
       const note = result.missingVrm ? "（VRM本体が見つからず、アバターなしで取り込みました）" : "";
       setShareMessage({
         text: `「${result.name}」を取り込みました${note}`,

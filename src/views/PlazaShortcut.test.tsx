@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/preact";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/preact";
 import { afterEach, expect, it, vi } from "vitest";
 import { App } from "../app";
 import { AppSettingsProvider } from "../hooks/useAppSettings";
@@ -68,13 +68,29 @@ it.each([
   expect(listCharacters()[0]?.sheet.name).toBe("Local character");
 });
 
-it("opens and imports a catalog share link on startup", async () => {
-  history.replaceState(null, "", "/#catalog=local-share");
+it("keeps a catalog share link recoverable until import succeeds", async () => {
+  history.replaceState(null, "", "/town/?lang=ja#catalog=local-share");
   vi.mocked(connectCatalog).mockReturnValue(new Promise(() => {}));
-  vi.mocked(fetchAndImportCatalogCid).mockRejectedValue(new Error("offline"));
+  let rejectImport!: (error: Error) => void;
+  const importCatalog = vi.mocked(fetchAndImportCatalogCid);
+  importCatalog.mockReturnValueOnce(new Promise((_, reject) => { rejectImport = reject; }));
+  const { unmount } = render(<AppSettingsProvider><App /></AppSettingsProvider>);
+
+  expect(screen.getByRole("button", { name: "ひろば" }).getAttribute("aria-current")).toBe("page");
+  await waitFor(() => expect(importCatalog).toHaveBeenCalledExactlyOnceWith("local-share"));
+  expect(location.hash).toBe("#catalog=local-share");
+  await act(() => rejectImport(new Error("offline")));
+  expect(await screen.findByText(messages.ja.importError)).toBeTruthy();
+  expect(location.hash).toBe("#catalog=local-share");
+  expect(importCatalog).toHaveBeenCalledTimes(1);
+
+  unmount();
+  importCatalog.mockClear();
+  importCatalog.mockResolvedValueOnce({ name: "Shared character", missingVrm: false, characterId: "imported" });
   render(<AppSettingsProvider><App /></AppSettingsProvider>);
 
-  await waitFor(() => expect(fetchAndImportCatalogCid).toHaveBeenCalledExactlyOnceWith("local-share"));
+  expect(await screen.findByText("「Shared character」を取り込みました")).toBeTruthy();
+  expect(importCatalog).toHaveBeenCalledExactlyOnceWith("local-share");
   expect(location.hash).toBe("");
-  expect(await screen.findByText(messages.ja.importError)).toBeTruthy();
+  expect(location.pathname + location.search).toBe("/town/?lang=ja");
 });
