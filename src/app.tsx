@@ -15,18 +15,17 @@ import { useLlmConfig, useRoomProviders } from '@tik-choco/mistai/preact'
 import { rooms } from './lib/network'
 import { loadProviderSettings, subscribeProviderSettings } from './lib/llmSettings'
 import { listCharacters, subscribeCharacters } from './lib/characterStorage'
+import { useAppSettings } from './hooks/useAppSettings'
+import navigationMessages from './i18n/navigation.json'
 import './app.css'
 
-// NAV id/label pairs are user-facing text only — the underlying view id stays
-// 'catalog' (and CatalogView/catalog.ts/etc. keep their internal names) per
-// the ひろば rename; only the displayed label and nav position change.
-const NAV: Array<{ id: AppView; label: string; icon: typeof Users }> = [
-  { id: 'characters', label: 'キャラクター', icon: Users },
-  { id: 'worlds', label: '世界観', icon: Globe },
-  { id: 'catalog', label: 'ひろば', icon: Trees },
-  { id: 'chat', label: '会話', icon: MessagesSquare },
-  { id: 'voice', label: '通話', icon: Phone },
-  { id: 'settings', label: '設定', icon: Settings },
+const NAV: Array<{ id: AppView; icon: typeof Users }> = [
+  { id: 'characters', icon: Users },
+  { id: 'worlds', icon: Globe },
+  { id: 'catalog', icon: Trees },
+  { id: 'chat', icon: MessagesSquare },
+  { id: 'voice', icon: Phone },
+  { id: 'settings', icon: Settings },
 ]
 
 // A `#catalog=<cid>` share link (see lib/catalog.ts's shareLinkForCid) should
@@ -53,6 +52,7 @@ function resolveInitialView(): AppView {
 }
 
 export function App() {
+  const { language } = useAppSettings()
   const [{ view, focusCharacterName }, setNavigation] = useState(() => ({
     view: resolveInitialView(),
     focusCharacterName: false,
@@ -98,21 +98,24 @@ export function App() {
       <header class="tc-town-header">
         <h1>TC Town</h1>
         <nav class="tc-town-nav">
-          {NAV.map(({ id, label, icon: Icon }) => (
-            <button
-              key={id}
-              aria-current={view === id ? 'page' : undefined}
-              aria-label={label}
-              title={label}
-              onClick={() => setNavigation({ view: id, focusCharacterName: false })}
-            >
-              <Icon size={16} aria-hidden="true" />
-              {/* Wrapped so shell.css can hide just the text at narrow widths
-                  (icon-only nav) while aria-label/title above keep the label
-                  available to assistive tech and mouse hover. */}
-              <span class="tc-town-nav-label">{label}</span>
-            </button>
-          ))}
+          {NAV.map(({ id, icon: Icon }) => {
+            const label = navigationMessages[language][id]
+            return (
+              <button
+                key={id}
+                aria-current={view === id ? 'page' : undefined}
+                aria-label={label}
+                title={label}
+                onClick={() => setNavigation({ view: id, focusCharacterName: false })}
+              >
+                <Icon size={16} aria-hidden="true" />
+                {/* Wrapped so shell.css can hide just the text at narrow widths
+                    (icon-only nav) while aria-label/title above keep the label
+                    available to assistive tech and mouse hover. */}
+                <span class="tc-town-nav-label">{label}</span>
+              </button>
+            )
+          })}
         </nav>
       </header>
       <main class="tc-town-main">

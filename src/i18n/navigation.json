@@ -1,0 +1,34 @@
+{
+  "ja": {
+    "characters": "キャラクター",
+    "worlds": "世界観",
+    "catalog": "ひろば",
+    "chat": "会話",
+    "voice": "通話",
+    "settings": "設定"
+  },
+  "en": {
+    "characters": "Characters",
+    "worlds": "Worlds",
+    "catalog": "Plaza",
+    "chat": "Conversation",
+    "voice": "Voice Calls",
+    "settings": "Settings"
+  },
+  "zh-CN": {
+    "characters": "角色",
+    "worlds": "世界观",
+    "catalog": "广场",
+    "chat": "对话",
+    "voice": "通话",
+    "settings": "设置"
+  },
+  "zh-TW": {
+    "characters": "角色",
+    "worlds": "世界觀",
+    "catalog": "廣場",
+    "chat": "對話",
+    "voice": "通話",
+    "settings": "設定"
+  }
+}

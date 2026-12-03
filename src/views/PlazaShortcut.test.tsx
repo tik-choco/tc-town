@@ -2,9 +2,9 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/preact";
 import { afterEach, expect, it, vi } from "vitest";
 import { App } from "../app";
-import { AppSettingsProvider } from "../hooks/useAppSettings";
+import { AppSettingsProvider, useAppSettings } from "../hooks/useAppSettings";
 import messages from "../i18n/catalog.json";
-import { LANGUAGES, saveAppSettings } from "../lib/appSettings";
+import { LANGUAGES, saveAppSettings, type Language } from "../lib/appSettings";
 import { connectCatalog, fetchAndImportCatalogCid, listCatalogEntries } from "../lib/catalog";
 import { listCharacters } from "../lib/characterStorage";
 import { requestChatCompletion } from "../lib/llm";
@@ -148,4 +148,39 @@ it("keeps a catalog share link recoverable until import succeeds", async () => {
   expect(importCatalog).toHaveBeenCalledExactlyOnceWith("local-share");
   expect(location.hash).toBe("");
   expect(location.pathname + location.search).toBe("/town/?lang=ja");
+});
+
+it("updates all navigation names when the app language changes", async () => {
+  vi.mocked(connectCatalog).mockReturnValue(new Promise(() => {}));
+  let setLanguage!: (language: Language) => void;
+  function LanguageControl() {
+    setLanguage = useAppSettings().setLanguage;
+    return null;
+  }
+
+  render(<AppSettingsProvider><LanguageControl /><App /></AppSettingsProvider>);
+  fireEvent.click(screen.getByRole("button", { name: "閉じる" }));
+
+  const nav = within(screen.getByRole("navigation"));
+  for (const [language, labels] of [
+    ["ja", ["キャラクター", "世界観", "ひろば", "会話", "通話", "設定"]],
+    ["en", ["Characters", "Worlds", "Plaza", "Conversation", "Voice Calls", "Settings"]],
+    ["zh-CN", ["角色", "世界观", "广场", "对话", "通话", "设置"]],
+    ["zh-TW", ["角色", "世界觀", "廣場", "對話", "通話", "設定"]],
+  ] as const) {
+    await act(() => setLanguage(language));
+    expect(nav.getAllByRole("button")).toEqual(labels.map(name => nav.getByRole("button", { name })));
+  }
+
+  await act(() => setLanguage("en"));
+  const main = within(screen.getByRole("main"));
+  const plaza = nav.getByRole("button", { name: "Plaza" });
+  fireEvent.click(plaza);
+  expect(plaza.getAttribute("aria-current")).toBe("page");
+  expect(main.getByRole("button", { name: "Create a character" })).toBeTruthy();
+
+  const conversation = nav.getByRole("button", { name: "Conversation" });
+  fireEvent.click(conversation);
+  expect(conversation.getAttribute("aria-current")).toBe("page");
+  expect(main.getByText("会話がありません")).toBeTruthy();
 });
