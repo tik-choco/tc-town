@@ -3,11 +3,21 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/pre
 import { useState } from "preact/hooks";
 import { afterEach, describe, expect, it } from "vitest";
 import { AppSettingsProvider } from "../hooks/useAppSettings";
+import { saveAppSettings, type Language } from "../lib/appSettings";
 import { Onboarding } from "./Onboarding";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  localStorage.clear();
+});
 
-function openOnboarding() {
+function openOnboarding(
+  language: Language = "ja",
+  title = "はじめてのセットアップ",
+  closeName = "閉じる",
+  startName = "はじめる",
+) {
+  saveAppSettings({ language, theme: "light" });
   function Settings() {
     const [trigger, setTrigger] = useState<HTMLButtonElement | null>(null);
     return (
@@ -21,13 +31,23 @@ function openOnboarding() {
   render(<AppSettingsProvider><Settings /></AppSettingsProvider>);
   const trigger = screen.getByRole("button", { name: "Open onboarding" });
   fireEvent.click(trigger);
-  const dialog = screen.getByRole("dialog", { name: "はじめてのセットアップ" });
-  const close = within(dialog).getByRole("button", { name: "閉じる" });
-  const start = within(dialog).getByRole("button", { name: "はじめる" });
+  const dialog = screen.getByRole("dialog", { name: title });
+  const close = within(dialog).getByRole<HTMLButtonElement>("button", { name: closeName });
+  const start = within(dialog).getByRole<HTMLButtonElement>("button", { name: startName });
   return { trigger, dialog, close, start };
 }
 
 describe("Onboarding dialog", () => {
+  it.each([
+    ["en", "First-time setup", "Close", "Get started", "Try a sample conversation"],
+    ["zh-CN", "首次设置", "关闭", "开始", "试试示例对话"],
+  ] as const)("uses localized accessible names in %s", (language, title, closeName, startName, sampleName) => {
+    const { dialog, close, start } = openOnboarding(language, title, closeName, startName);
+    expect(close.title).toBe(closeName);
+    expect(start.disabled).toBe(false);
+    expect(within(dialog).getByRole("button", { name: sampleName })).toBeTruthy();
+  });
+
   it("moves focus inside the named modal on open", () => {
     const { dialog, close } = openOnboarding();
     expect(dialog.getAttribute("aria-modal")).toBe("true");

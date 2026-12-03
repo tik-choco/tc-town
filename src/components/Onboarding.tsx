@@ -15,6 +15,7 @@ import { LlmSettings } from '@tik-choco/mistai/preact';
 import { useAppSettings } from '../hooks/useAppSettings';
 import { localSettingsAdapter, TASK_IDS } from '../lib/llmSettings';
 import catalogMessages from "../i18n/catalog.json";
+import firstRunMessages from "../i18n/firstRun.json";
 import { aiMessages } from '../i18n/ai';
 import { createCharacter } from '../lib/characterStorage';
 import "../styles/onboarding.css";
@@ -64,6 +65,7 @@ export function Onboarding(props: { onClose: () => void; onTrySample: () => void
   }
 
   const { language } = useAppSettings();
+  const messages = firstRunMessages[language];
   const t = aiMessages(language);
   const [charName, setCharName] = useState('');
   const [createdName, setCreatedName] = useState<string | null>(null);
@@ -87,8 +89,8 @@ export function Onboarding(props: { onClose: () => void; onTrySample: () => void
       }}
       onKeyDown={handleTab}
     >
-      <h2 id={titleId} class="ob-dialog-title">はじめてのセットアップ</h2>
-      <button ref={closeRef} class="ob-close" type="button" onClick={props.onClose} title="閉じる" aria-label="閉じる">
+      <h2 id={titleId} class="ob-dialog-title">{messages.dialogTitle}</h2>
+      <button ref={closeRef} class="ob-close" type="button" onClick={props.onClose} title={messages.close} aria-label={messages.close}>
         <X size={18} />
       </button>
 
@@ -97,14 +99,13 @@ export function Onboarding(props: { onClose: () => void; onTrySample: () => void
           <div class="ob-hero">
             <Sparkles size={36} />
           </div>
-          <h2 class="ob-title">TC Town へようこそ！</h2>
+          <h2 class="ob-title">{messages.welcome}</h2>
           <p class="ob-text">
-            TC Town は、自分だけのキャラクターを作って育てて、会話や通話を楽しむアプリです。
-            VRMモデルをアバターにすることもできます。
+            {messages.intro}
           </p>
           <p class="ob-text">
-            まずは2つだけ準備しましょう：<strong>LLMの接続設定</strong>と<strong>最初のキャラクター</strong>です。
-            どちらもあとから設定画面・キャラクター画面でいつでも変更できます。
+            {messages.setupIntro}<strong>{messages.llmConnection}</strong>{messages.setupJoin}
+            <strong>{messages.firstCharacter}</strong>{messages.setupNote}
           </p>
         </div>
       )}
@@ -115,18 +116,17 @@ export function Onboarding(props: { onClose: () => void; onTrySample: () => void
         <div class="ob-body">
           <div class="ob-step-head">
             <UserPlus size={22} />
-            <h2 class="ob-title">最初のキャラクターを作る</h2>
+            <h2 class="ob-title">{messages.characterTitle}</h2>
           </div>
           <p class="ob-text">
-            名前を決めるだけでOK。性格や口調はあとから自由に書けますし、
-            「成長インタビュー」でAIと話しながら育てることもできます。
+            {messages.characterIntro}
           </p>
           <div class="ob-field">
-            <label class="ob-label">キャラクターの名前</label>
+            <label class="ob-label">{messages.characterName}</label>
             <input
               class="ob-input"
               type="text"
-              placeholder="例: ミナト"
+              placeholder={messages.characterExample}
               value={charName}
               onInput={(e) => setCharName(inputValue(e))}
               onKeyDown={(e) => {
@@ -136,7 +136,7 @@ export function Onboarding(props: { onClose: () => void; onTrySample: () => void
           </div>
           <button class="ob-btn ob-btn-accent" type="button" onClick={handleCreateCharacter} disabled={!charName.trim()}>
             <UserPlus size={16} />
-            作成して次へ
+            {messages.createAndContinue}
           </button>
         </div>
       )}
@@ -145,40 +145,40 @@ export function Onboarding(props: { onClose: () => void; onTrySample: () => void
         <div class="ob-body">
           <div class="ob-step-head">
             <Check size={22} />
-            <h2 class="ob-title">準備完了です！</h2>
+            <h2 class="ob-title">{messages.ready}</h2>
           </div>
           {createdName && (
             <p class="ob-text">
-              「{createdName}」を作成しました。キャラクター画面でシートを書き込んでいきましょう。
+              {messages.createdCharacter.replace("{name}", () => createdName)}
             </p>
           )}
           <ul class="ob-feature-list">
             <li>
               <Users size={16} />
               <span>
-                <strong>キャラクター</strong> — シート編集、成長インタビュー、キャラ完成度の評価
+                <strong>{messages.featureCharacters}</strong> — {messages.featureCharactersDescription}
               </span>
             </li>
             <li>
               <Globe size={16} />
               <span>
-                <strong>世界観</strong> — キャラに奥行きを与える舞台設定。AIでふくらませることもできます
+                <strong>{messages.featureWorlds}</strong> — {messages.featureWorldsDescription}
               </span>
             </li>
             <li>
               <MessagesSquare size={16} />
               <span>
-                <strong>会話</strong> — キャラクター同士やあなたを交えたテキスト会話
+                <strong>{messages.featureChat}</strong> — {messages.featureChatDescription}
               </span>
             </li>
             <li>
               <Phone size={16} />
               <span>
-                <strong>通話</strong> — 音声での会話（設定画面で TTS/STT を設定してください）
+                <strong>{messages.featureCalls}</strong> — {messages.featureCallsDescription}
               </span>
             </li>
           </ul>
-          <p class="ob-text ob-text-subtle">編集はすべて自動保存されます。それでは、楽しんでください！</p>
+          <p class="ob-text ob-text-subtle">{messages.autosave}</p>
         </div>
       )}
 
@@ -192,7 +192,7 @@ export function Onboarding(props: { onClose: () => void; onTrySample: () => void
           {step > 0 && step < 3 && (
             <button class="ob-btn" type="button" onClick={() => setStep(step - 1)}>
               <ArrowLeft size={16} />
-              戻る
+              {messages.back}
             </button>
           )}
           {step === 0 && (
@@ -201,27 +201,27 @@ export function Onboarding(props: { onClose: () => void; onTrySample: () => void
                 {catalogMessages[language].sampleAction}
               </button>
               <button class="ob-btn ob-btn-accent" type="button" onClick={() => setStep(1)}>
-                はじめる
+                {messages.start}
                 <ArrowRight size={16} />
               </button>
             </>
           )}
           {step === 1 && (
             <button class="ob-btn ob-btn-accent" type="button" onClick={() => setStep(2)}>
-              保存して次へ
+              {messages.saveAndContinue}
               <ArrowRight size={16} />
             </button>
           )}
           {step === 2 && (
             <button class="ob-btn" type="button" onClick={() => setStep(3)}>
-              あとで作る
+              {messages.skipCharacter}
               <ArrowRight size={16} />
             </button>
           )}
           {step === 3 && (
             <button class="ob-btn ob-btn-accent" type="button" onClick={props.onClose}>
               <Check size={16} />
-              完了
+              {messages.done}
             </button>
           )}
         </div>

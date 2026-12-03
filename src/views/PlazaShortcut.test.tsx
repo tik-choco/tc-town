@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "../app";
 import { AppSettingsProvider, useAppSettings } from "../hooks/useAppSettings";
 import messages from "../i18n/catalog.json";
+import firstRunMessages from "../i18n/firstRun.json";
 import { LANGUAGES, saveAppSettings, type Language } from "../lib/appSettings";
 import { connectCatalog, fetchAndImportCatalogCid, listCatalogEntries } from "../lib/catalog";
 import { createCharacter, listCharacters } from "../lib/characterStorage";
@@ -87,7 +88,7 @@ it.each([
   }
 
   const { container } = render(<AppSettingsProvider><App /></AppSettingsProvider>);
-  fireEvent.click(screen.getByRole("button", { name: "閉じる" }));
+  fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: firstRunMessages[language].close }));
   if (state === "populated") expect(await screen.findByText("Public character")).toBeTruthy();
   if (state === "failed") expect(await screen.findByText(messages[language].joinError)).toBeTruthy();
 
@@ -129,7 +130,7 @@ describe.each(["plaza", "guide"] as const)("sample conversation from the %s", (e
     const copy = messages[language];
     const guide = within(screen.getByRole("dialog"));
     if (entry === "plaza") {
-      fireEvent.click(guide.getByRole("button", { name: "閉じる" }));
+      fireEvent.click(guide.getByRole("button", { name: firstRunMessages[language].close }));
       expect(screen.queryByText(copy.sampleGreeting)).toBeNull();
       fireEvent.click(screen.getByRole("button", { name: copy.sampleAction }));
     } else {
