@@ -160,6 +160,11 @@
   transition: border-color var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease);
 }
 
+.ob-input::placeholder {
+  color: var(--text-subtle);
+  opacity: 1;
+}
+
 .ob-input:hover:not(:focus) {
   background: var(--surface-hover);
 }

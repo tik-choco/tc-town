@@ -22,9 +22,14 @@ describe.each([
     Array.from(block.matchAll(/(--[\w-]+):\s*#([\da-f]{6})\s*;/gi), ([, token, hex]) => [token, hex]),
   );
 
-  it.each(["--text-subtle", "--accent", "--danger"].flatMap(
-    (text) => ["--bg", "--surface"].map((background) => [text, background] as const),
-  ))("%s on %s reaches 4.5:1", (text, background) => {
+  it.each([
+    ...["--text-subtle", "--accent", "--danger"].flatMap(
+      (text) => ["--bg", "--surface"].map((background) => [text, background] as const),
+    ),
+    ["--text-subtle", "--surface-2"],
+    ["--text-subtle", "--surface-3"],
+    ["--text-subtle", "--surface-hover"],
+  ] as const)("%s on %s reaches 4.5:1", (text, background) => {
     const foregroundHex = colors.get(text);
     const backgroundHex = colors.get(background);
     expect(foregroundHex).toBeDefined();

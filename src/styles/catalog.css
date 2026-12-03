@@ -380,6 +380,11 @@
     background var(--dur-fast) var(--ease);
 }
 
+.cat-input::placeholder {
+  color: var(--text-subtle);
+  opacity: 1;
+}
+
 .cat-input:hover:not(:disabled) {
   border-color: var(--text-subtle);
 }
