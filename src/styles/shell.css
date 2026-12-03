@@ -28,6 +28,10 @@
   margin: 0;
 }
 
+.tc-town-current-view {
+  display: none;
+}
+
 .tc-town-nav {
   display: flex;
   gap: var(--space-2);
@@ -132,5 +136,24 @@
     /* No label text left to size the pill, so give it an even, roomier
        square-ish tap target instead of the asymmetric label padding. */
     padding: var(--space-3);
+  }
+}
+
+@media (max-width: 600px) {
+  .tc-town-header {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    row-gap: var(--space-2);
+  }
+
+  .tc-town-current-view {
+    display: block;
+    font-weight: 600;
+  }
+
+  .tc-town-header .tc-town-nav {
+    grid-column: 1 / -1;
+    justify-content: space-between;
+    margin-left: 0;
   }
 }

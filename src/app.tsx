@@ -97,6 +97,7 @@ export function App() {
     <div class="tc-town-shell">
       <header class="tc-town-header">
         <h1>TC Town</h1>
+        <span class="tc-town-current-view">{navigationMessages[language][view]}</span>
         <nav class="tc-town-nav">
           {NAV.map(({ id, icon: Icon }) => {
             const label = navigationMessages[language][id]
