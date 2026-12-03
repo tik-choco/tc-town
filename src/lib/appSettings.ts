@@ -46,7 +46,12 @@ export function sanitizeAppSettings(value: unknown): AppSettings {
 export function loadAppSettings(): AppSettings {
   try {
     const raw = localStorage.getItem(SETTINGS_KEY);
-    if (!raw) return DEFAULT_APP_SETTINGS;
+    if (raw === null) {
+      const primaryLanguage = globalThis.navigator?.languages?.[0]?.split("-")[0].toLowerCase();
+      if (primaryLanguage === "en") return { ...DEFAULT_APP_SETTINGS, language: "en" };
+      if (primaryLanguage === "zh") return { ...DEFAULT_APP_SETTINGS, language: "zh-CN" };
+      return DEFAULT_APP_SETTINGS;
+    }
     const parsed = JSON.parse(raw);
     return isAppSettings(parsed) ? parsed : DEFAULT_APP_SETTINGS;
   } catch {

@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/preact";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../app";
 import { AppSettingsProvider, useAppSettings } from "../hooks/useAppSettings";
 import messages from "../i18n/catalog.json";
@@ -32,11 +32,16 @@ vi.mock("../lib/llm", async (importOriginal) => ({
   requestChatCompletion: vi.fn(),
 }));
 
+beforeEach(() => {
+  vi.spyOn(navigator, "languages", "get").mockReturnValue(["ja"]);
+});
+
 afterEach(() => {
   cleanup();
   localStorage.clear();
   history.replaceState(null, "", "/");
   vi.resetAllMocks();
+  vi.restoreAllMocks();
 });
 
 it.each([
@@ -229,6 +234,7 @@ it("updates all navigation names when the app language changes", async () => {
     ["zh-TW", ["角色", "世界觀", "廣場", "對話", "通話", "設定"]],
   ] as const) {
     await act(() => setLanguage(language));
+    expect(document.documentElement.lang).toBe(language);
     expect(nav.getAllByRole("button")).toEqual(labels.map(name => nav.getByRole("button", { name })));
   }
 
