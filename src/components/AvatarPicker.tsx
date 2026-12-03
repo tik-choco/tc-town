@@ -103,11 +103,10 @@ export function AvatarPicker(props: { avatar: Avatar | null; onChange: (avatar: 
         )}
       </div>
 
-      <div class="tc-avatar-picker__tabs" role="tablist">
+      <div class="tc-avatar-picker__tabs" role="group" aria-label="アバターの種類">
         <button
           type="button"
-          role="tab"
-          aria-selected={tab === 'image'}
+          aria-pressed={tab === 'image'}
           class={`tc-avatar-picker__tab${tab === 'image' ? ' tc-avatar-picker__tab--active' : ''}`}
           onClick={() => setTab('image')}
         >
@@ -115,8 +114,7 @@ export function AvatarPicker(props: { avatar: Avatar | null; onChange: (avatar: 
         </button>
         <button
           type="button"
-          role="tab"
-          aria-selected={tab === 'vrm'}
+          aria-pressed={tab === 'vrm'}
           class={`tc-avatar-picker__tab${tab === 'vrm' ? ' tc-avatar-picker__tab--active' : ''}`}
           onClick={() => setTab('vrm')}
         >

@@ -515,7 +515,7 @@ function ChatRoom(props: {
                 disabled={learnBusy}
                 onClick={() => void handleLearn(c)}
               >
-                <CharacterAvatar character={c} size={36} />
+                <CharacterAvatar decorative character={c} size={36} />
                 <span>{c.sheet.name}</span>
               </button>
             ))}
@@ -594,7 +594,7 @@ function ChatRoom(props: {
                   class={`tc-chat-picker-item${selected ? " selected" : ""}`}
                   onClick={() => toggleParticipant(c.id)}
                 >
-                  <CharacterAvatar character={c} size={36} />
+                  <CharacterAvatar decorative character={c} size={36} />
                   <span>{c.sheet.name}</span>
                   {selected && <Check size={14} class="tc-chat-picker-check" />}
                 </button>
@@ -662,7 +662,7 @@ function MessageBubble(props: { entry: TranscriptEntry; charById: Map<string, Ch
     <div class={`tc-chat-msg${isUser ? " user" : ""}`}>
       {!isUser && character && (
         <div class="tc-chat-msg-avatar">
-          <CharacterAvatar character={character} size={40} />
+          <CharacterAvatar decorative character={character} size={40} />
         </div>
       )}
       <div class="tc-chat-msg-body">
@@ -688,7 +688,7 @@ function StreamingBubble(props: {
     <div class="tc-chat-msg">
       {character && (
         <div class="tc-chat-msg-avatar">
-          <CharacterAvatar character={character} size={40} speaking />
+          <CharacterAvatar decorative character={character} size={40} speaking />
         </div>
       )}
       <div class="tc-chat-msg-body">

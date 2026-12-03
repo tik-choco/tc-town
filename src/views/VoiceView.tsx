@@ -348,7 +348,7 @@ export function VoiceView() {
                 aria-pressed={c.id === selectedId}
                 onClick={() => setSelectedId(c.id)}
               >
-                <CharacterAvatar character={c} size={64} />
+                <CharacterAvatar decorative character={c} size={64} />
                 <span>{c.sheet.name || "無名"}</span>
               </button>
             ))}
@@ -375,10 +375,10 @@ export function VoiceView() {
             // interactive enables drag-to-orbit now that there's a full
             // figure worth looking around.
             <div class="tc-voice-avatar-stage">
-              <CharacterAvatar character={character!} speaking={speaking} size={200} framing="full" fill interactive />
+              <CharacterAvatar decorative character={character!} speaking={speaking} size={200} framing="full" fill interactive />
             </div>
           ) : (
-            <CharacterAvatar character={character!} speaking={speaking} size={140} />
+            <CharacterAvatar decorative character={character!} speaking={speaking} size={140} />
           )}
           <div class="tc-voice-name">{character!.sheet.name || "無名"}</div>
           <div class="tc-voice-status" data-status={status}>

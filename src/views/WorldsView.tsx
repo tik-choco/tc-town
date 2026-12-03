@@ -370,7 +370,7 @@ export function WorldsView() {
                 <div class="wv-members">
                   {members.map((c) => (
                     <div key={c.id} class="wv-member">
-                      <CharacterAvatar character={c} size={48} />
+                      <CharacterAvatar decorative character={c} size={48} />
                       <span class="wv-member-name">{c.sheet.name || "無名のキャラクター"}</span>
                     </div>
                   ))}

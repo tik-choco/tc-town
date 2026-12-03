@@ -326,7 +326,7 @@ function ActorStageAvatar(props: { actor: PlazaActor; speaking: boolean }) {
   if (actor.avatar && "imageDataUrl" in actor.avatar) {
     return (
       <div class={`tc-avatar cat-plaza-avatar${speaking ? " tc-avatar--speaking" : ""}`}>
-        <img class="tc-avatar__img" src={actor.avatar.imageDataUrl} alt={actor.name} />
+        <img class="tc-avatar__img" src={actor.avatar.imageDataUrl} alt="" />
       </div>
     );
   }
@@ -338,7 +338,7 @@ function ActorStageAvatar(props: { actor: PlazaActor; speaking: boolean }) {
     sheet: emptyCharacterSheet(actor.name),
     llmProfileId: DEFAULT_LLM_PROFILE_ID,
   };
-  return <CharacterAvatar character={pseudoCharacter} speaking={speaking} size={60} framing="full" />;
+  return <CharacterAvatar decorative character={pseudoCharacter} speaking={speaking} size={60} framing="full" />;
 }
 
 function PlazaActorPopover(props: { actor: PlazaActor; onClose: () => void }) {

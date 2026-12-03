@@ -29,6 +29,7 @@ const DEFAULT_VRM_UPPER_ASPECT = 3 / 5
 
 export function CharacterAvatar(props: {
   character: Character
+  decorative?: boolean
   speaking?: boolean
   size?: number
   // width / height. Defaults to 1 (square) for image/placeholder and to a
@@ -53,7 +54,9 @@ export function CharacterAvatar(props: {
 }) {
   const size = props.size ?? 96
   const avatar = props.character.avatar
-  const initial = props.character.sheet.name.trim().slice(0, 1) || '?'
+  const name = props.character.sheet.name.trim()
+  const label = props.decorative ? '' : name || '無名のキャラクター'
+  const initial = name.slice(0, 1) || '?'
   const framing = props.framing ?? 'bust'
 
   if (avatar?.kind === 'image') {
@@ -64,6 +67,7 @@ export function CharacterAvatar(props: {
         aspect={props.aspect ?? 1}
         speaking={props.speaking}
         initial={initial}
+        label={label}
         shape={props.shape ?? 'circle'}
         fill={props.fill}
       />
@@ -82,6 +86,7 @@ export function CharacterAvatar(props: {
         framing={framing}
         speaking={props.speaking}
         initial={initial}
+        label={label}
         shape={props.shape ?? 'frameless'}
         fill={props.fill}
         interactive={props.interactive}
@@ -94,6 +99,7 @@ export function CharacterAvatar(props: {
       aspect={props.aspect ?? 1}
       speaking={props.speaking}
       initial={initial}
+      label={label}
       shape={props.shape ?? 'circle'}
       fill={props.fill}
     />
@@ -118,11 +124,14 @@ function boxStyle(size: number, aspect: number, fill?: boolean): { width: number
   return fill ? { width: '100%', height: '100%' } : dimensions(size, aspect)
 }
 
-function Placeholder(props: { size: number; aspect: number; speaking?: boolean; initial: string; shape: AvatarShape; fill?: boolean }) {
+function Placeholder(props: { size: number; aspect: number; speaking?: boolean; initial: string; label: string; shape: AvatarShape; fill?: boolean }) {
   return (
     <div
       class={`tc-avatar${shapeClass(props.shape)}${props.speaking ? ' tc-avatar--speaking' : ''}`}
       style={boxStyle(props.size, props.aspect, props.fill)}
+      role={props.label ? 'img' : undefined}
+      aria-label={props.label || undefined}
+      aria-hidden={props.label ? undefined : true}
     >
       <span class="tc-avatar__initial" style={{ fontSize: props.size * 0.4 }}>
         {props.initial}
@@ -137,7 +146,7 @@ function useBlobRevision(key: string): number {
   return revision
 }
 
-function ImageAvatarView(props: { avatar: ImageAvatar; size: number; aspect: number; speaking?: boolean; initial: string; shape: AvatarShape; fill?: boolean }) {
+function ImageAvatarView(props: { avatar: ImageAvatar; size: number; aspect: number; speaking?: boolean; initial: string; label: string; shape: AvatarShape; fill?: boolean }) {
   const [url, setUrl] = useState<string | null>(null)
   const blobRevision = useBlobRevision(props.avatar.blobKey)
 
@@ -162,9 +171,12 @@ function ImageAvatarView(props: { avatar: ImageAvatar; size: number; aspect: num
     <div
       class={`tc-avatar${shapeClass(props.shape)}${props.speaking ? ' tc-avatar--speaking' : ''}`}
       style={boxStyle(props.size, props.aspect, props.fill)}
+      role={!url && props.label ? 'img' : undefined}
+      aria-label={url ? undefined : props.label || undefined}
+      aria-hidden={props.label ? undefined : true}
     >
       {url ? (
-        <img class="tc-avatar__img" src={url} alt={props.initial} />
+        <img class="tc-avatar__img" src={url} alt={props.label} />
       ) : (
         <span class="tc-avatar__initial" style={{ fontSize: props.size * 0.4 }}>
           {props.initial}
@@ -182,6 +194,7 @@ function VrmBustView(props: {
   framing: 'bust' | 'upper' | 'full'
   speaking?: boolean
   initial: string
+  label: string
   shape: AvatarShape
   fill?: boolean
   interactive?: boolean
@@ -303,6 +316,9 @@ function VrmBustView(props: {
     <div
       class={`tc-avatar${shapeClass(displayShape)}${props.speaking ? ' tc-avatar--speaking' : ''}`}
       style={boxStyle(props.size, props.aspect, props.fill)}
+      role={props.label ? 'img' : undefined}
+      aria-label={props.label || undefined}
+      aria-hidden={props.label ? undefined : true}
     >
       <canvas
         ref={canvasRef}

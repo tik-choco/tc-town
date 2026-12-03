@@ -644,7 +644,7 @@ export function CharactersView() {
               class={"cv-list-item" + (c.id === selectedId ? " is-active" : "")}
               onClick={() => setSelectedId(c.id)}
             >
-              <CharacterAvatar character={c} size={40} />
+              <CharacterAvatar decorative character={c} size={40} />
               <span class="cv-list-meta">
                 <span class="cv-list-name">{c.sheet.name || "無名"}</span>
                 <span class="cv-list-summary">{c.sheet.summary || "（説明なし）"}</span>
@@ -685,7 +685,7 @@ export function CharactersView() {
             <section class="cv-panel cv-sheet">
               <header class="cv-panel-head">
                 <div class="cv-panel-title">
-                  <CharacterAvatar character={draft} size={48} />
+                  <CharacterAvatar decorative character={draft} size={48} />
                   <h2>{draft.sheet.name || "無名"}</h2>
                 </div>
                 <div class="cv-panel-actions">
