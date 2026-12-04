@@ -8,7 +8,7 @@ import { SettingsView } from './views/SettingsView'
 import { CatalogView, setPendingCatalogShareCid } from './views/CatalogView'
 import { Onboarding } from './components/Onboarding'
 import { markOnboardingDone, shouldShowOnboarding, subscribeOnboardingRequests } from './lib/onboarding'
-import { requestCharacterCreation, subscribeNavigationRequests, type AppView } from './lib/navigation'
+import { subscribeNavigationRequests, type AppView } from './lib/navigation'
 import { parseCatalogShareInput } from './lib/catalog'
 import { hasPendingVaultLink } from './lib/vault/link'
 import { useLlmConfig, useRoomProviders } from '@tik-choco/mistai/preact'
@@ -56,7 +56,9 @@ function resolveInitialView(): AppView {
 
 export function App() {
   const { language } = useAppSettings()
-  const [{ view, focusCharacterName }, setNavigation] = useState(() => ({
+  const [{ view, focusCharacterName, savedCharacterId }, setNavigation] = useState<{
+    view: AppView; focusCharacterName: boolean; savedCharacterId?: string
+  }>(() => ({
     view: resolveInitialView(),
     focusCharacterName: false,
   }))
@@ -90,9 +92,9 @@ export function App() {
     setOnboarding(null)
   }
 
-  function startCharacterCreation() {
+  function openSavedCharacter(savedCharacterId: string) {
     closeOnboarding()
-    requestCharacterCreation()
+    setNavigation({ view: 'characters', focusCharacterName: false, savedCharacterId })
   }
 
   function trySampleConversation() {
@@ -133,7 +135,7 @@ export function App() {
             key={view} forces this wrapper to remount on every switch so the
             enter animation (see .tc-town-view in shell.css) replays. */}
         <div key={view} class="tc-town-view">
-          {view === 'characters' && <CharactersView focusName={focusCharacterName} />}
+          {view === 'characters' && <CharactersView focusName={focusCharacterName} savedCharacterId={savedCharacterId} />}
           {view === 'worlds' && <WorldsView />}
           {view === 'chat' && <ChatView />}
           {view === 'voice' && <VoiceView />}
@@ -141,7 +143,7 @@ export function App() {
           {view === 'settings' && <SettingsView />}
         </div>
       </main>
-      {onboarding && <Onboarding onClose={closeOnboarding} onTrySample={trySampleConversation} onCreateCharacter={startCharacterCreation} trigger={onboarding.trigger} />}
+      {onboarding && <Onboarding onClose={closeOnboarding} onTrySample={trySampleConversation} onCharacterSaved={openSavedCharacter} trigger={onboarding.trigger} />}
     </div>
   )
 }

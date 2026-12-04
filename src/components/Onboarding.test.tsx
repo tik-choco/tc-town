@@ -23,7 +23,7 @@ function openOnboarding(
     return (
       <>
         <button onClick={(event) => setTrigger(event.currentTarget)}>Open onboarding</button>
-        {trigger && <Onboarding trigger={trigger} onTrySample={() => setTrigger(null)} onCreateCharacter={() => setTrigger(null)} onClose={() => setTrigger(null)} />}
+        {trigger && <Onboarding trigger={trigger} onTrySample={() => setTrigger(null)} onCharacterSaved={() => setTrigger(null)} onClose={() => setTrigger(null)} />}
       </>
     );
   }

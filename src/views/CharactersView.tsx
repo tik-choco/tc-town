@@ -132,7 +132,7 @@ async function findRecentConversation(characters: Character[]) {
   return null;
 }
 
-export function CharactersView({ focusName = false }: { focusName?: boolean } = {}) {
+export function CharactersView({ focusName = false, savedCharacterId }: { focusName?: boolean; savedCharacterId?: string } = {}) {
   const { language } = useAppSettings();
   const firstRun = firstRunMessages[language];
   const imports = importMessages[language];
@@ -154,6 +154,11 @@ export function CharactersView({ focusName = false }: { focusName?: boolean } = 
   const [draft, setDraft] = useState<Character | null>(null);
   const [newName, setNewName] = useState("");
   const [createStatus, setCreateStatus] = useState<"characterSaved" | "characterSaveFailed" | null>(null);
+  useEffect(() => {
+    if (!savedCharacterId) return;
+    setSelectedId(savedCharacterId);
+    setCreateStatus("characterSaved");
+  }, [savedCharacterId]);
   const newNameInputRef = useRef<HTMLInputElement>(null);
   useEffect(() => {
     if (focusName) newNameInputRef.current?.focus();

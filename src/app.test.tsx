@@ -6,7 +6,7 @@ import { setPendingCatalogShareCid } from './views/CatalogView'
 import { AppSettingsProvider } from './hooks/useAppSettings'
 import { saveAppSettings } from './lib/appSettings'
 import { markOnboardingDone } from './lib/onboarding'
-import { createCharacter } from './lib/characterStorage'
+import { createCharacter, listCharacters } from './lib/characterStorage'
 import { storage_kv_get } from './lib/mistClient'
 import catalogMessages from './i18n/catalog.json'
 import characterMessages from './i18n/characters.json'
@@ -70,19 +70,24 @@ function openFirstCharacterForm(language: 'ja' | 'en' | 'zh-CN') {
   const guide = within(screen.getByRole('dialog'))
   expect(guide.getByRole('button', { name: catalogMessages[language].sampleAction })).toBeTruthy()
   fireEvent.click(guide.getByRole('button', { name: catalogMessages[language].createCharacter }))
-  expect(screen.queryByRole('dialog')).toBeNull()
-  expect(within(screen.getByRole('navigation')).getByRole('button', {
-    current: 'page', name: navigationMessages[language].characters,
-  })).toBeTruthy()
-  const name = screen.getByPlaceholderText<HTMLInputElement>('新しいキャラクター名')
+  const name = guide.getByRole<HTMLInputElement>('textbox', { name: firstRunMessages[language].characterName })
   expect(document.activeElement).toBe(name)
-  fireEvent.input(name, { target: { value: 'Minato' } })
-  return name
+  return { guide, name }
 }
 
-it.each(['ja', 'en', 'zh-CN'] as const)('confirms the first save and returns to Characters in %s', language => {
-  openFirstCharacterForm(language)
-  fireEvent.click(screen.getByRole('button', { name: firstRunMessages[language].create, exact: true }))
+it.each(['ja', 'en', 'zh-CN'] as const)('validates and saves the first character inside the guide in %s', language => {
+  const { guide, name } = openFirstCharacterForm(language)
+  const submit = guide.getByRole('button', { name: firstRunMessages[language].create, exact: true })
+  fireEvent.submit(submit.closest('form')!)
+  expect(guide.getByRole('alert').textContent).toBe(firstRunMessages[language].characterNameRequired)
+  expect(listCharacters()).toHaveLength(0)
+
+  fireEvent.input(name, { target: { value: '  Minato  ' } })
+  fireEvent.submit(submit.closest('form')!)
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(listCharacters().map(character => character.sheet.name)).toEqual(['Minato'])
+  expect(screen.getByRole('button', { name: /Minato/ }).classList.contains('is-active')).toBe(true)
+  expect(screen.getByDisplayValue('Minato')).toBeTruthy()
 
   const characters = navigationMessages[language].characters
   const confirmation = screen.getByRole('status').textContent
@@ -98,7 +103,8 @@ it.each(['ja', 'en', 'zh-CN'] as const)('confirms the first save and returns to 
 })
 
 it('keeps the name and omits confirmation when character storage fails', () => {
-  const input = openFirstCharacterForm('en')
+  const { guide, name: input } = openFirstCharacterForm('en')
+  fireEvent.input(input, { target: { value: 'Minato' } })
   const storage = localStorage
   vi.stubGlobal('localStorage', {
     getItem: storage.getItem.bind(storage),
@@ -110,7 +116,7 @@ it('keeps the name and omits confirmation when character storage fails', () => {
   })
   vi.spyOn(console, 'warn').mockImplementation(() => {})
 
-  fireEvent.click(screen.getByRole('button', { name: 'Create', exact: true }))
+  fireEvent.submit(guide.getByRole('button', { name: 'Create', exact: true }).closest('form')!)
 
   expect(screen.getByRole('alert').textContent).toBe(firstRunMessages.en.characterSaveFailed)
   expect(screen.queryByText(firstRunMessages.en.characterSaved)).toBeNull()

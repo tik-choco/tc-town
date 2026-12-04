@@ -81,13 +81,14 @@ it("opens character creation from the welcome guide while Plaza connects", async
   const guide = within(screen.getByRole("dialog"));
   fireEvent.click(guide.getByRole("button", { name: "キャラクターを作る" }));
 
+  const name = guide.getByRole("textbox", { name: "キャラクターの名前" });
+  expect(document.activeElement).toBe(name);
+  fireEvent.input(name, { target: { value: "First character" } });
+  fireEvent.submit(guide.getByRole("button", { name: "作成", exact: true }).closest("form")!);
+
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(within(screen.getByRole("navigation")).getByRole("button", { name: "キャラクター" })
     .getAttribute("aria-current")).toBe("page");
-  const name = screen.getByPlaceholderText("新しいキャラクター名");
-  await waitFor(() => expect(document.activeElement).toBe(name));
-  fireEvent.input(name, { target: { value: "First character" } });
-  fireEvent.keyDown(name, { key: "Enter" });
 
   unmount();
   render(<AppSettingsProvider><App /></AppSettingsProvider>);

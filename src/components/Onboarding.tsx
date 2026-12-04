@@ -31,9 +31,13 @@ function inputValue(event: Event): string {
   return (event.target as HTMLInputElement).value;
 }
 
-export function Onboarding(props: { onClose: () => void; onTrySample: () => void; onCreateCharacter: () => void; trigger?: HTMLElement }) {
+export function Onboarding(props: { onClose: () => void; onTrySample: () => void; onCharacterSaved: (id: string) => void; trigger?: HTMLElement }) {
   const [step, setStep] = useState(0);
+  const [characterBackStep, setCharacterBackStep] = useState(0);
   const titleId = useId();
+  const nameId = useId();
+  const nameErrorId = useId();
+  const nameRef = useRef<HTMLInputElement>(null);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const actionsRef = useRef<HTMLDivElement>(null);
@@ -51,7 +55,8 @@ export function Onboarding(props: { onClose: () => void; onTrySample: () => void
   }, []);
 
   useLayoutEffect(() => {
-    if (!dialogRef.current!.contains(document.activeElement)) closeRef.current!.focus();
+    if (step === 2) nameRef.current?.focus();
+    else if (!dialogRef.current!.contains(document.activeElement)) closeRef.current!.focus();
   }, [step]);
 
   function handleTab(event: KeyboardEvent) {
@@ -68,19 +73,30 @@ export function Onboarding(props: { onClose: () => void; onTrySample: () => void
   const messages = firstRunMessages[language];
   const t = aiMessages(language);
   const [charName, setCharName] = useState('');
-  const [characterSaved, setCharacterSaved] = useState(false);
-  const [characterSaveFailed, setCharacterSaveFailed] = useState(false);
-  function handleCreateCharacter() {
+  const [createError, setCreateError] = useState<'characterNameRequired' | 'characterSaveFailed' | null>(null);
+  const submitted = useRef(false);
+
+  function openCharacterForm(backStep: number) {
+    setCharacterBackStep(backStep);
+    setStep(2);
+  }
+
+  function handleCreateCharacter(event: SubmitEvent) {
+    event.preventDefault();
+    if (submitted.current) return;
     const name = charName.trim();
-    if (!name) return;
-    const character = createCharacter(name);
-    if (!getCharacter(character.id)) {
-      setCharacterSaveFailed(true);
+    if (!name) {
+      setCreateError('characterNameRequired');
+      nameRef.current?.focus();
       return;
     }
-    setCharacterSaveFailed(false);
-    setCharacterSaved(true);
-    setStep(3);
+    const character = createCharacter(name);
+    if (!getCharacter(character.id)) {
+      setCreateError('characterSaveFailed');
+      return;
+    }
+    submitted.current = true;
+    props.onCharacterSaved(character.id);
   }
 
   return (
@@ -118,7 +134,7 @@ export function Onboarding(props: { onClose: () => void; onTrySample: () => void
       {step === 1 && <div class="ob-body ob-ai-settings"><LlmSettings locale={language} title={t.ai} localSettings={localSettingsAdapter} tasks={TASK_IDS.map(id => ({ id, label: t[id], reasoning: true }))} voice={{ tts: {}, stt: {} }} /></div>}
 
       {step === 2 && (
-        <div class="ob-body">
+        <form class="ob-body" onSubmit={handleCreateCharacter}>
           <div class="ob-step-head">
             <UserPlus size={22} />
             <h2 class="ob-title">{messages.characterTitle}</h2>
@@ -127,24 +143,28 @@ export function Onboarding(props: { onClose: () => void; onTrySample: () => void
             {messages.characterIntro}
           </p>
           <div class="ob-field">
-            <label class="ob-label">{messages.characterName}</label>
+            <label class="ob-label" htmlFor={nameId}>{messages.characterName}</label>
             <input
+              ref={nameRef}
+              id={nameId}
               class="ob-input"
+              aria-invalid={createError === "characterNameRequired" || undefined}
+              aria-describedby={createError ? nameErrorId : undefined}
               type="text"
               placeholder={messages.characterExample}
               value={charName}
-              onInput={(e) => setCharName(inputValue(e))}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") handleCreateCharacter();
+              onInput={(e) => {
+                setCharName(inputValue(e));
+                setCreateError(null);
               }}
             />
           </div>
-          <button class="ob-btn ob-btn-accent" type="button" onClick={handleCreateCharacter} disabled={!charName.trim()}>
+          <button class="ob-btn ob-btn-accent" type="submit">
             <UserPlus size={16} />
-            {messages.createAndContinue}
+            {messages.create}
           </button>
-          {characterSaveFailed && <p class="ob-text" role="alert">{messages.characterSaveFailed}</p>}
-        </div>
+          {createError && <p id={nameErrorId} class="ob-text" role="alert">{messages[createError]}</p>}
+        </form>
       )}
 
       {step === 3 && (
@@ -153,7 +173,6 @@ export function Onboarding(props: { onClose: () => void; onTrySample: () => void
             <Check size={22} />
             <h2 class="ob-title">{messages.ready}</h2>
           </div>
-          {characterSaved && <p class="ob-text" role="status">{messages.characterSaved}</p>}
           <ul class="ob-feature-list">
             <li>
               <Users size={16} />
@@ -192,7 +211,7 @@ export function Onboarding(props: { onClose: () => void; onTrySample: () => void
         </div>
         <div ref={actionsRef} class="ob-footer-actions">
           {step > 0 && step < 3 && (
-            <button class="ob-btn" type="button" onClick={() => setStep(step - 1)}>
+            <button class="ob-btn" type="button" onClick={() => setStep(step === 2 ? characterBackStep : 0)}>
               <ArrowLeft size={16} />
               {messages.back}
             </button>
@@ -202,7 +221,7 @@ export function Onboarding(props: { onClose: () => void; onTrySample: () => void
               <button class="ob-btn" type="button" onClick={props.onTrySample}>
                 {catalogMessages[language].sampleAction}
               </button>
-              <button class="ob-btn ob-btn-accent" type="button" onClick={props.onCreateCharacter}>
+              <button class="ob-btn ob-btn-accent" type="button" onClick={() => openCharacterForm(0)}>
                 {catalogMessages[language].createCharacter}
               </button>
               <button class="ob-btn" type="button" onClick={() => setStep(1)}>
@@ -212,7 +231,7 @@ export function Onboarding(props: { onClose: () => void; onTrySample: () => void
             </>
           )}
           {step === 1 && (
-            <button class="ob-btn ob-btn-accent" type="button" onClick={() => setStep(2)}>
+            <button class="ob-btn ob-btn-accent" type="button" onClick={() => openCharacterForm(1)}>
               {messages.saveAndContinue}
               <ArrowRight size={16} />
             </button>
