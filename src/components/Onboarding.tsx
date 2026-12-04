@@ -17,7 +17,7 @@ import { localSettingsAdapter, TASK_IDS } from '../lib/llmSettings';
 import catalogMessages from "../i18n/catalog.json";
 import firstRunMessages from "../i18n/firstRun.json";
 import { aiMessages } from '../i18n/ai';
-import { createCharacter } from '../lib/characterStorage';
+import { createCharacter, getCharacter } from '../lib/characterStorage';
 import "../styles/onboarding.css";
 
 // First-run wizard shown by app.tsx as a modal overlay: welcome -> LLM
@@ -68,12 +68,18 @@ export function Onboarding(props: { onClose: () => void; onTrySample: () => void
   const messages = firstRunMessages[language];
   const t = aiMessages(language);
   const [charName, setCharName] = useState('');
-  const [createdName, setCreatedName] = useState<string | null>(null);
+  const [characterSaved, setCharacterSaved] = useState(false);
+  const [characterSaveFailed, setCharacterSaveFailed] = useState(false);
   function handleCreateCharacter() {
     const name = charName.trim();
     if (!name) return;
-    createCharacter(name);
-    setCreatedName(name);
+    const character = createCharacter(name);
+    if (!getCharacter(character.id)) {
+      setCharacterSaveFailed(true);
+      return;
+    }
+    setCharacterSaveFailed(false);
+    setCharacterSaved(true);
     setStep(3);
   }
 
@@ -138,6 +144,7 @@ export function Onboarding(props: { onClose: () => void; onTrySample: () => void
             <UserPlus size={16} />
             {messages.createAndContinue}
           </button>
+          {characterSaveFailed && <p class="ob-text" role="alert">{messages.characterSaveFailed}</p>}
         </div>
       )}
 
@@ -147,11 +154,7 @@ export function Onboarding(props: { onClose: () => void; onTrySample: () => void
             <Check size={22} />
             <h2 class="ob-title">{messages.ready}</h2>
           </div>
-          {createdName && (
-            <p class="ob-text">
-              {messages.createdCharacter.replace("{name}", () => createdName)}
-            </p>
-          )}
+          {characterSaved && <p class="ob-text" role="status">{messages.characterSaved}</p>}
           <ul class="ob-feature-list">
             <li>
               <Users size={16} />

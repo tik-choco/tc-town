@@ -126,6 +126,7 @@ export function CharactersView({ focusName = false }: { focusName?: boolean } = 
   const [failedAvatar, setFailedAvatar] = useState<Character["avatar"]>(null);
   const [draft, setDraft] = useState<Character | null>(null);
   const [newName, setNewName] = useState("");
+  const [createStatus, setCreateStatus] = useState<"characterSaved" | "characterSaveFailed" | null>(null);
   const newNameInputRef = useRef<HTMLInputElement>(null);
   useEffect(() => {
     if (focusName) newNameInputRef.current?.focus();
@@ -327,9 +328,16 @@ export function CharactersView({ focusName = false }: { focusName?: boolean } = 
   function handleCreate() {
     const name = newName.trim();
     if (!name) return;
+    const isFirst = listCharacters().length === 0;
     const character = createCharacter(name);
+    const savedCharacters = listCharacters();
+    if (!savedCharacters.some((saved) => saved.id === character.id)) {
+      setCreateStatus("characterSaveFailed");
+      return;
+    }
+    setCreateStatus(isFirst ? "characterSaved" : null);
     setNewName("");
-    setCharacters(listCharacters());
+    setCharacters(savedCharacters);
     setSelectedId(character.id);
   }
 
@@ -351,6 +359,7 @@ export function CharactersView({ focusName = false }: { focusName?: boolean } = 
     // by a debounced write firing after the delete.
     cancelAutoSave();
     deleteCharacter(draft.id);
+    setCreateStatus(null);
     setSelectedId(null);
     setCharacters(listCharacters());
   }
@@ -634,6 +643,12 @@ export function CharactersView({ focusName = false }: { focusName?: boolean } = 
           </button>
         </div>
 
+        <div role="status">
+          {createStatus === "characterSaved" && characters.length > 0 &&
+            <p class="cv-status">{firstRun.characterSaved}</p>}
+        </div>
+        {createStatus === "characterSaveFailed" &&
+          <p class="cv-status cv-status-error" role="alert">{firstRun.characterSaveFailed}</p>}
         {characters.length > 0 && <div class="cv-import-row">{importButton}</div>}
         <input
           ref={importFileInputRef}
