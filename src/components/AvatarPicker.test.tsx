@@ -111,19 +111,43 @@ it('keeps the saved image through a failed replacement save and cleans it up aft
   expect(await getBlob(original.blobKey)).toBeUndefined()
 })
 
-it('moves focus and selection between the avatar tabs with the arrow keys', async () => {
-  render(<AvatarPicker language="en" avatar={null} onChange={vi.fn()} />)
-  const tabs = within(screen.getByRole('tablist'))
+it.each([
+  ['ja', {
+    type: 'アバターの種類', image: '画像', vrm: 'VRMモデル', choose: '画像を選択', importVrm: 'VRMをインポート',
+    unset: 'アバター未設定', clear: 'アバターをクリア', preview: 'VRM: Aoi', deleteModel: 'Aoi を削除',
+  }],
+  ['en', {
+    type: 'Avatar type', image: 'Image', vrm: 'VRM model', choose: 'Choose image', importVrm: 'Import VRM',
+    unset: 'No avatar set', clear: 'Clear avatar', preview: 'VRM: Aoi', deleteModel: 'Delete Aoi',
+  }],
+  ['zh-CN', {
+    type: '头像类型', image: '图片', vrm: 'VRM 模型', choose: '选择图片', importVrm: '导入 VRM',
+    unset: '未设置头像', clear: '清除头像', preview: 'VRM：Aoi', deleteModel: '删除 Aoi',
+  }],
+  ['zh-TW', {
+    type: '頭像類型', image: '圖片', vrm: 'VRM 模型', choose: '選擇圖片', importVrm: '匯入 VRM',
+    unset: '未設定頭像', clear: '清除頭像', preview: 'VRM：Aoi', deleteModel: '刪除 Aoi',
+  }],
+] as const)('localizes avatar controls and supports keyboard selection in %s', async (language, labels) => {
+  function Picker() {
+    const [avatar, setAvatar] = useState<Avatar | null>(null)
+    return <AvatarPicker language={language} avatar={avatar} onChange={setAvatar} />
+  }
+
+  render(<Picker />)
+  expect(screen.getByText(labels.unset)).toBeTruthy()
+  expect(screen.getByRole('button', { name: labels.choose })).toBeTruthy()
+  const tabs = within(screen.getByRole('tablist', { name: labels.type }))
   expect(tabs.getAllByRole('tab')).toHaveLength(2)
 
-  const image = tabs.getByRole('tab', { name: '画像', selected: true })
-  const vrm = tabs.getByRole('tab', { name: 'VRMモデル', selected: false })
+  const image = tabs.getByRole('tab', { name: labels.image, selected: true })
+  const vrm = tabs.getByRole('tab', { name: labels.vrm, selected: false })
   for (const tab of [image, vrm]) {
     const controlled = document.getElementById(tab.getAttribute('aria-controls')!)
     expect(controlled?.getAttribute('role')).toBe('tabpanel')
     expect(controlled?.getAttribute('aria-labelledby')).toBe(tab.id)
   }
-  expect(screen.getByRole('tabpanel', { name: '画像' }).id).toBe(image.getAttribute('aria-controls'))
+  expect(screen.getByRole('tabpanel', { name: labels.image }).id).toBe(image.getAttribute('aria-controls'))
   expect(image.tabIndex).toBe(0)
   expect(vrm.tabIndex).toBe(-1)
 
@@ -133,15 +157,27 @@ it('moves focus and selection between the avatar tabs with the arrow keys', asyn
   expect(vrm.tabIndex).toBe(0)
   expect(image.tabIndex).toBe(-1)
   expect(tabs.getByRole('tab', { selected: true })).toBe(vrm)
-  expect(screen.getByRole('tabpanel', { name: 'VRMモデル' }).id).toBe(vrm.getAttribute('aria-controls'))
-  expect(screen.queryByRole('tabpanel', { name: '画像' })).toBeNull()
-  await screen.findByRole('button', { name: 'Aoi' })
+  expect(screen.getByRole('tabpanel', { name: labels.vrm }).id).toBe(vrm.getAttribute('aria-controls'))
+  expect(screen.queryByRole('tabpanel', { name: labels.image })).toBeNull()
+  expect(screen.getByRole('button', { name: labels.importVrm })).toBeTruthy()
+  const model = await screen.findByRole('button', { name: 'Aoi', pressed: false })
+  expect(screen.getByRole('button', { name: labels.deleteModel })).toBeTruthy()
+  model.focus()
+  expect(document.activeElement).toBe(model)
+  // Happy DOM does not dispatch a native button's default click on Enter.
+  if (fireEvent.keyDown(model, { key: 'Enter' })) {
+    fireEvent.click(model, { detail: 0 })
+  }
+  expect(screen.getByRole('button', { name: 'Aoi', pressed: true })).toBe(model)
+  expect(screen.getByText(labels.preview)).toBeTruthy()
+  expect(screen.getByRole('button', { name: labels.clear })).toBeTruthy()
 
+  vrm.focus()
   fireEvent.keyDown(vrm, { key: 'ArrowLeft' })
   expect(document.activeElement).toBe(image)
   expect(tabs.getByRole('tab', { selected: true })).toBe(image)
-  expect(screen.getByRole('tabpanel', { name: '画像' }).id).toBe(image.getAttribute('aria-controls'))
-  expect(screen.queryByRole('tabpanel', { name: 'VRMモデル' })).toBeNull()
+  expect(screen.getByRole('tabpanel', { name: labels.image }).id).toBe(image.getAttribute('aria-controls'))
+  expect(screen.queryByRole('tabpanel', { name: labels.vrm })).toBeNull()
 })
 
 it('selects a named model with keyboard activation and updates the pressed state', async () => {
@@ -190,21 +226,21 @@ it('reads the VRM library only once the VRM tab is opened', async () => {
   expect(library.listVrmModels).not.toHaveBeenCalled()
 
   // Opening the VRM tab shows saved models and follows library changes.
-  fireEvent.click(screen.getByRole('tab', { name: 'VRMモデル' }))
+  fireEvent.click(screen.getByRole('tab', { name: 'VRM model' }))
   expect(await screen.findByRole('button', { name: 'Hana' })).toBeTruthy()
   library.state.models = [...library.state.models, { id: 'third', name: 'Mio', checksum: 'third', size: 4096 }]
   window.dispatchEvent(new Event('tc-town:vrm-models-changed'))
   expect(await screen.findByRole('button', { name: 'Mio' })).toBeTruthy()
 
   // While the image tab is open, changes are not read...
-  fireEvent.click(screen.getByRole('tab', { name: '画像' }))
+  fireEvent.click(screen.getByRole('tab', { name: 'Image' }))
   const readsBeforeLeaving = library.listVrmModels.mock.calls.length
   library.state.models = library.state.models.filter((model) => model.id !== 'second')
   window.dispatchEvent(new Event('tc-town:vrm-models-changed'))
   expect(library.listVrmModels).toHaveBeenCalledTimes(readsBeforeLeaving)
 
   // ...but reopening the VRM tab picks them up.
-  fireEvent.click(screen.getByRole('tab', { name: 'VRMモデル' }))
+  fireEvent.click(screen.getByRole('tab', { name: 'VRM model' }))
   await waitFor(() => expect(screen.queryByRole('button', { name: 'Hana' })).toBeNull())
   expect(screen.getByRole('button', { name: 'Aoi' })).toBeTruthy()
   expect(screen.getByRole('button', { name: 'Mio' })).toBeTruthy()
@@ -232,7 +268,7 @@ it('shows import guidance for an empty VRM library and hides it once a model is 
   library.state.models = []
   render(<AvatarPicker language="en" avatar={null} onChange={vi.fn()} />)
 
-  fireEvent.click(screen.getByRole('tab', { name: 'VRMモデル' }))
+  fireEvent.click(screen.getByRole('tab', { name: 'VRM model' }))
   const guidance = await screen.findByText(/VRM is a file format for 3D avatars/)
   expect(guidance.textContent).toContain('Use Import VRM to add a .vrm file.')
   expect(guidance.textContent).toContain('Models you import into TC VRM Viewer in the same browser also appear here.')
@@ -247,8 +283,8 @@ it('shows import guidance for an empty VRM library and hides it once a model is 
 it('explains why a malformed VRM cannot be imported', async () => {
   const onChange = vi.fn()
   const { container } = render(<AvatarPicker language="en" avatar={null} onChange={onChange} />)
-  await screen.findByRole('tab', { name: 'VRMモデル' })
-  fireEvent.click(screen.getByRole('tab', { name: 'VRMモデル' }))
+  await screen.findByRole('tab', { name: 'VRM model' })
+  fireEvent.click(screen.getByRole('tab', { name: 'VRM model' }))
   const input = container.querySelector('input[type="file"]')!
   const file = new File(['not a VRM'], 'invalid.vrm')
   selectFile(input, file)

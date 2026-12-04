@@ -93,12 +93,13 @@ export function AvatarPicker(props: { language: Language; avatar: Avatar | null;
     refreshModels()
   }
 
+  const { avatar } = props
   const avatarLabel =
-    props.avatar?.kind === 'image'
-      ? '画像アバター'
-      : props.avatar?.kind === 'vrm'
-        ? `VRM: ${props.avatar.fileName}`
-        : 'アバター未設定'
+    avatar?.kind === 'image'
+      ? imports.avatarImage
+      : avatar?.kind === 'vrm'
+        ? imports.avatarVrm.replace('{name}', () => avatar.fileName)
+        : imports.avatarUnset
 
   return (
     <div class="tc-avatar-picker">
@@ -106,17 +107,17 @@ export function AvatarPicker(props: { language: Language; avatar: Avatar | null;
         <div class="tc-avatar-picker__meta">
           <span class="tc-avatar-picker__meta-name">{avatarLabel}</span>
           <span class="tc-avatar-picker__meta-kind">
-            {props.avatar ? '設定済み' : 'デフォルトの頭文字が表示されます'}
+            {props.avatar ? imports.avatarSet : imports.avatarInitials}
           </span>
         </div>
         {props.avatar && (
           <button type="button" class="tc-avatar-picker__btn tc-avatar-picker__btn--danger" onClick={() => props.onChange(null)}>
-            クリア
+            {imports.clearAvatar}
           </button>
         )}
       </div>
 
-      <div class="tc-avatar-picker__tabs" role="tablist" aria-label="アバターの種類">
+      <div class="tc-avatar-picker__tabs" role="tablist" aria-label={imports.avatarType}>
         {(['image', 'vrm'] as const).map((mode) => (
           <button
             key={mode}
@@ -136,7 +137,7 @@ export function AvatarPicker(props: { language: Language; avatar: Avatar | null;
               event.currentTarget.ownerDocument.getElementById(`${pickerId}-${next}-tab`)?.focus()
             }}
           >
-            {mode === 'image' ? '画像' : 'VRMモデル'}
+            {mode === 'image' ? imports.avatarImageTab : imports.avatarVrmTab}
           </button>
         ))}
       </div>
@@ -159,7 +160,7 @@ export function AvatarPicker(props: { language: Language; avatar: Avatar | null;
               disabled={busy}
               onClick={() => imageInputRef.current?.click()}
             >
-              画像を選択
+              {imports.chooseAvatarImage}
             </button>
           </div>
           <input
@@ -211,12 +212,13 @@ export function AvatarPicker(props: { language: Language; avatar: Avatar | null;
             <ul class="tc-avatar-picker__list">
               {models.map((model) => {
                 const active = props.avatar?.kind === 'vrm' && props.avatar.checksum === model.checksum
+                const modelName = model.name.trim() || 'VRM'
                 return (
                   <li key={model.id} class="tc-avatar-picker__item">
                     <button
                       type="button"
                       class={`tc-avatar-picker__item-select${active ? ' tc-avatar-picker__item-select--active' : ''}`}
-                      aria-label={model.name.trim() || 'VRM'}
+                      aria-label={modelName}
                       aria-pressed={active}
                       onClick={() => selectModel(model)}
                     >
@@ -226,7 +228,7 @@ export function AvatarPicker(props: { language: Language; avatar: Avatar | null;
                     <button
                       type="button"
                       class="tc-avatar-picker__item-remove"
-                      aria-label={`${model.name} を削除`}
+                      aria-label={imports.deleteVrmModel.replace('{name}', () => modelName)}
                       onClick={() => void removeModel(model)}
                     >
                       <X size={14} />
