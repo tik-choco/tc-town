@@ -136,6 +136,12 @@
   font-size: 0.9rem;
 }
 
+.ob-choice {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
 .ob-field {
   display: flex;
   flex-direction: column;

@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/pre
 import { useState } from "preact/hooks";
 import { afterEach, describe, expect, it } from "vitest";
 import { AppSettingsProvider } from "../hooks/useAppSettings";
+import firstRunMessages from "../i18n/firstRun.json";
 import { saveAppSettings, type Language } from "../lib/appSettings";
 import { Onboarding } from "./Onboarding";
 
@@ -46,8 +47,13 @@ describe("Onboarding dialog", () => {
     const { dialog, close, setup } = openOnboarding(language, title, closeName, setupName);
     expect(close.title).toBe(closeName);
     expect(setup.disabled).toBe(false);
-    expect(within(dialog).getByRole<HTMLButtonElement>("button", { name: sampleName }).disabled).toBe(false);
-    expect(within(dialog).getByRole<HTMLButtonElement>("button", { name: createName }).disabled).toBe(false);
+    const { sampleDescription, createDescription, characterName } = firstRunMessages[language];
+    const sample = within(dialog).getByRole<HTMLButtonElement>("button", { name: sampleName, description: sampleDescription });
+    const create = within(dialog).getByRole<HTMLButtonElement>("button", { name: createName, description: createDescription });
+    expect(sample.disabled).toBe(false);
+    expect(create.disabled).toBe(false);
+    fireEvent.click(create);
+    expect(document.activeElement).toBe(within(dialog).getByRole("textbox", { name: characterName }));
   });
 
   it("moves focus inside the named modal on open", () => {

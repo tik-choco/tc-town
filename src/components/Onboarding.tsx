@@ -35,6 +35,8 @@ export function Onboarding(props: { onClose: () => void; onTrySample: () => void
   const [step, setStep] = useState(0);
   const [characterBackStep, setCharacterBackStep] = useState(0);
   const titleId = useId();
+  const sampleDescriptionId = useId();
+  const createDescriptionId = useId();
   const nameId = useId();
   const nameErrorId = useId();
   const nameRef = useRef<HTMLInputElement>(null);
@@ -125,9 +127,18 @@ export function Onboarding(props: { onClose: () => void; onTrySample: () => void
           <p class="ob-text">
             {messages.intro}
           </p>
-          <p class="ob-text">
-            {messages.manualCreationNote}
-          </p>
+          <div class="ob-choice">
+            <button class="ob-btn" type="button" aria-describedby={sampleDescriptionId} onClick={props.onTrySample}>
+              {catalogMessages[language].sampleAction}
+            </button>
+            <p id={sampleDescriptionId} class="ob-text ob-text-subtle">{messages.sampleDescription}</p>
+          </div>
+          <div class="ob-choice">
+            <button class="ob-btn ob-btn-accent" type="button" aria-describedby={createDescriptionId} onClick={() => openCharacterForm(0)}>
+              {catalogMessages[language].createCharacter}
+            </button>
+            <p id={createDescriptionId} class="ob-text ob-text-subtle">{messages.createDescription}</p>
+          </div>
         </div>
       )}
 
@@ -217,18 +228,10 @@ export function Onboarding(props: { onClose: () => void; onTrySample: () => void
             </button>
           )}
           {step === 0 && (
-            <>
-              <button class="ob-btn" type="button" onClick={props.onTrySample}>
-                {catalogMessages[language].sampleAction}
-              </button>
-              <button class="ob-btn ob-btn-accent" type="button" onClick={() => openCharacterForm(0)}>
-                {catalogMessages[language].createCharacter}
-              </button>
-              <button class="ob-btn" type="button" onClick={() => setStep(1)}>
-                {messages.configureModel}
-                <ArrowRight size={16} />
-              </button>
-            </>
+            <button class="ob-btn" type="button" onClick={() => setStep(1)}>
+              {messages.configureModel}
+              <ArrowRight size={16} />
+            </button>
           )}
           {step === 1 && (
             <button class="ob-btn ob-btn-accent" type="button" onClick={() => openCharacterForm(1)}>
