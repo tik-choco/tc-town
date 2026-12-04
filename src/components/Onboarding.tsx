@@ -110,8 +110,7 @@ export function Onboarding(props: { onClose: () => void; onTrySample: () => void
             {messages.intro}
           </p>
           <p class="ob-text">
-            {messages.setupIntro}<strong>{messages.llmConnection}</strong>{messages.setupJoin}
-            <strong>{messages.firstCharacter}</strong>{messages.setupNote}
+            {messages.manualCreationNote}
           </p>
         </div>
       )}
@@ -203,11 +202,11 @@ export function Onboarding(props: { onClose: () => void; onTrySample: () => void
               <button class="ob-btn" type="button" onClick={props.onTrySample}>
                 {catalogMessages[language].sampleAction}
               </button>
-              <button class="ob-btn" type="button" onClick={props.onCreateCharacter}>
+              <button class="ob-btn ob-btn-accent" type="button" onClick={props.onCreateCharacter}>
                 {catalogMessages[language].createCharacter}
               </button>
-              <button class="ob-btn ob-btn-accent" type="button" onClick={() => setStep(1)}>
-                {messages.start}
+              <button class="ob-btn" type="button" onClick={() => setStep(1)}>
+                {messages.configureModel}
                 <ArrowRight size={16} />
               </button>
             </>

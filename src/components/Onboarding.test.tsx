@@ -15,7 +15,7 @@ function openOnboarding(
   language: Language = "ja",
   title = "はじめてのセットアップ",
   closeName = "閉じる",
-  startName = "はじめる",
+  setupName = "言語モデルを設定",
 ) {
   saveAppSettings({ language, theme: "light" });
   function Settings() {
@@ -33,19 +33,21 @@ function openOnboarding(
   fireEvent.click(trigger);
   const dialog = screen.getByRole("dialog", { name: title });
   const close = within(dialog).getByRole<HTMLButtonElement>("button", { name: closeName });
-  const start = within(dialog).getByRole<HTMLButtonElement>("button", { name: startName });
-  return { trigger, dialog, close, start };
+  const setup = within(dialog).getByRole<HTMLButtonElement>("button", { name: setupName });
+  return { trigger, dialog, close, setup };
 }
 
 describe("Onboarding dialog", () => {
   it.each([
-    ["en", "First-time setup", "Close", "Get started", "Try a sample conversation"],
-    ["zh-CN", "首次设置", "关闭", "开始", "试试示例对话"],
-  ] as const)("uses localized accessible names in %s", (language, title, closeName, startName, sampleName) => {
-    const { dialog, close, start } = openOnboarding(language, title, closeName, startName);
+    ["ja", "はじめてのセットアップ", "閉じる", "言語モデルを設定", "おためし会話", "キャラクターを作る"],
+    ["en", "First-time setup", "Close", "Set up a language model", "Try a sample conversation", "Create a character"],
+    ["zh-CN", "首次设置", "关闭", "配置语言模型", "试试示例对话", "创建角色"],
+  ] as const)("offers localized sample and creation actions in %s", (language, title, closeName, setupName, sampleName, createName) => {
+    const { dialog, close, setup } = openOnboarding(language, title, closeName, setupName);
     expect(close.title).toBe(closeName);
-    expect(start.disabled).toBe(false);
-    expect(within(dialog).getByRole("button", { name: sampleName })).toBeTruthy();
+    expect(setup.disabled).toBe(false);
+    expect(within(dialog).getByRole<HTMLButtonElement>("button", { name: sampleName }).disabled).toBe(false);
+    expect(within(dialog).getByRole<HTMLButtonElement>("button", { name: createName }).disabled).toBe(false);
   });
 
   it("moves focus inside the named modal on open", () => {
@@ -55,10 +57,10 @@ describe("Onboarding dialog", () => {
   });
 
   it("wraps Tab and Shift+Tab inside the modal", () => {
-    const { close, start } = openOnboarding();
+    const { close, setup } = openOnboarding();
     expect(fireEvent.keyDown(close, { key: "Tab", shiftKey: true })).toBe(false);
-    expect(document.activeElement).toBe(start);
-    expect(fireEvent.keyDown(start, { key: "Tab" })).toBe(false);
+    expect(document.activeElement).toBe(setup);
+    expect(fireEvent.keyDown(setup, { key: "Tab" })).toBe(false);
     expect(document.activeElement).toBe(close);
   });
 

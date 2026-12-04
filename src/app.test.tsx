@@ -68,8 +68,14 @@ function openFirstCharacterForm(language: 'ja' | 'en' | 'zh-CN') {
   saveAppSettings({ language, theme: 'light' })
   render(<AppSettingsProvider><App /></AppSettingsProvider>)
   const guide = within(screen.getByRole('dialog'))
+  expect(guide.getByRole('button', { name: catalogMessages[language].sampleAction })).toBeTruthy()
   fireEvent.click(guide.getByRole('button', { name: catalogMessages[language].createCharacter }))
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(within(screen.getByRole('navigation')).getByRole('button', {
+    current: 'page', name: navigationMessages[language].characters,
+  })).toBeTruthy()
   const name = screen.getByPlaceholderText<HTMLInputElement>('新しいキャラクター名')
+  expect(document.activeElement).toBe(name)
   fireEvent.input(name, { target: { value: 'Minato' } })
   return name
 }
