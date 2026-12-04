@@ -28,6 +28,8 @@ const NAV: Array<{ id: AppView; icon: typeof Users }> = [
   { id: 'settings', icon: Settings },
 ]
 
+const LAST_WORKSPACE_KEY = 'tc-town:last-workspace'
+
 function isCatalogShareLink() {
   return location.hash.startsWith("#catalog=")
 }
@@ -41,9 +43,6 @@ function isCatalogShareLink() {
 // since prop-threading it through the view-switch in <main> isn't worth the
 // churn for a one-shot deep link.
 //
-// Precedence: (1) a share-link deep link always wins, (2) a brand-new user
-// with zero characters lands on ひろば so they see what's possible before
-// building their own, (3) everyone else lands on their character list.
 function resolveInitialView(): AppView {
   if (isCatalogShareLink()) {
     setPendingCatalogShareCid(parseCatalogShareInput(location.hash))
@@ -51,14 +50,23 @@ function resolveInitialView(): AppView {
   }
   if (hasPendingVaultLink()) return 'settings'
   if (listCharacters().length === 0) return 'catalog'
+  try {
+    const savedView = localStorage.getItem(LAST_WORKSPACE_KEY)
+    const workspace = NAV.find(({ id }) => id === savedView)
+    if (workspace) return workspace.id
+  } catch {
+    // Fall back to Characters if storage is unavailable.
+  }
   return 'characters'
+}
+
+type NavigationState = {
+  view: AppView; focusCharacterName: boolean; savedCharacterId?: string
 }
 
 export function App() {
   const { language } = useAppSettings()
-  const [{ view, focusCharacterName, savedCharacterId }, setNavigation] = useState<{
-    view: AppView; focusCharacterName: boolean; savedCharacterId?: string
-  }>(() => ({
+  const [{ view, focusCharacterName, savedCharacterId }, setNavigation] = useState<NavigationState>(() => ({
     view: resolveInitialView(),
     focusCharacterName: false,
   }))
@@ -72,10 +80,19 @@ export function App() {
     settingsOpen: view === 'settings',
   })
 
+  function selectWorkspace(navigation: NavigationState) {
+    try {
+      localStorage.setItem(LAST_WORKSPACE_KEY, navigation.view)
+    } catch {
+      // Navigation still works if storage is unavailable.
+    }
+    setNavigation(navigation)
+  }
+
   // Lets any view (e.g. a CTA button) ask the shell to switch views without
   // prop-threading a setView callback through every view.
   useEffect(() => subscribeNavigationRequests((view, options) => {
-    setNavigation({ view, focusCharacterName: options?.focusCharacterName ?? false })
+    selectWorkspace({ view, focusCharacterName: options?.focusCharacterName ?? false })
   }), [])
 
   // First-run wizard: shown once on a fresh install, and re-openable from the
@@ -94,12 +111,12 @@ export function App() {
 
   function openSavedCharacter(savedCharacterId: string) {
     closeOnboarding()
-    setNavigation({ view: 'characters', focusCharacterName: false, savedCharacterId })
+    selectWorkspace({ view: 'characters', focusCharacterName: false, savedCharacterId })
   }
 
   function trySampleConversation() {
     closeOnboarding()
-    setNavigation({ view: 'catalog', focusCharacterName: false })
+    selectWorkspace({ view: 'catalog', focusCharacterName: false })
     setOpenSample(true)
   }
 
@@ -117,7 +134,7 @@ export function App() {
                 aria-current={view === id ? 'page' : undefined}
                 aria-label={label}
                 title={label}
-                onClick={() => setNavigation({ view: id, focusCharacterName: false })}
+                onClick={() => selectWorkspace({ view: id, focusCharacterName: false })}
               >
                 <Icon size={16} aria-hidden="true" />
                 {/* Wrapped so shell.css can hide just the text at narrow widths

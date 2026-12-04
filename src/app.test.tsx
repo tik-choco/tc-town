@@ -8,6 +8,7 @@ import { saveAppSettings } from './lib/appSettings'
 import { markOnboardingDone } from './lib/onboarding'
 import { createCharacter, listCharacters } from './lib/characterStorage'
 import { storage_kv_get } from './lib/mistClient'
+import * as vaultLink from './lib/vault/link'
 import catalogMessages from './i18n/catalog.json'
 import characterMessages from './i18n/characters.json'
 import firstRunMessages from './i18n/firstRun.json'
@@ -61,6 +62,54 @@ it.each([
 
   fireEvent.click(buttons[1])
   expect(navigation.getAllByRole('button', { current: 'page' })).toEqual([buttons[1]])
+})
+
+it.each(['Worlds', 'Conversation'])('reopens %s after a remount', name => {
+  saveAppSettings({ language: 'en', theme: 'light' })
+  markOnboardingDone()
+  createCharacter('Minato')
+  const app = render(<AppSettingsProvider><App /></AppSettingsProvider>)
+  fireEvent.click(screen.getByRole('button', { name }))
+  app.unmount()
+
+  render(<AppSettingsProvider><App /></AppSettingsProvider>)
+  expect(screen.getByRole('button', { name, current: 'page' })).toBeTruthy()
+})
+
+it.each([
+  [false, 'unknown', 'Plaza'],
+  [false, 'worlds', 'Plaza'],
+  [true, 'unknown', 'Characters'],
+] as const)('uses the default for saved character %s and stored workspace %s', (hasCharacter, stored, name) => {
+  saveAppSettings({ language: 'en', theme: 'light' })
+  markOnboardingDone()
+  if (hasCharacter) createCharacter('Minato')
+  localStorage.setItem('tc-town:last-workspace', stored)
+
+  render(<AppSettingsProvider><App /></AppSettingsProvider>)
+  expect(screen.getByRole('button', { name, current: 'page' })).toBeTruthy()
+})
+
+it('prioritizes catalog and Vault links without replacing the last selection', () => {
+  saveAppSettings({ language: 'en', theme: 'light' })
+  markOnboardingDone()
+  createCharacter('Minato')
+  localStorage.setItem('tc-town:last-workspace', 'worlds')
+  const pendingVault = vi.spyOn(vaultLink, 'hasPendingVaultLink').mockReturnValue(true)
+  history.replaceState(null, '', '#catalog=')
+
+  const share = render(<AppSettingsProvider><App /></AppSettingsProvider>)
+  expect(screen.getByRole('button', { name: 'Plaza', current: 'page' })).toBeTruthy()
+  share.unmount()
+  history.replaceState(null, '', location.pathname)
+
+  const vault = render(<AppSettingsProvider><App /></AppSettingsProvider>)
+  expect(screen.getByRole('button', { name: 'Settings', current: 'page' })).toBeTruthy()
+  vault.unmount()
+  pendingVault.mockReturnValue(false)
+
+  render(<AppSettingsProvider><App /></AppSettingsProvider>)
+  expect(screen.getByRole('button', { name: 'Worlds', current: 'page' })).toBeTruthy()
 })
 
 function openFirstCharacterForm(language: 'ja' | 'en' | 'zh-CN') {
