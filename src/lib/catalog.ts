@@ -274,7 +274,8 @@ subscribeCharacters(() => {
 
 let connectPromise: Promise<void> | null = null;
 let unsubscribeEvent: (() => void) | null = null;
-let joined = false;
+let catalogNode: Awaited<ReturnType<typeof getNode>> | null = null;
+let connectionGeneration = 0;
 
 async function handleEntryWire(wire: CatalogEntryWire): Promise<void> {
   if (!isWellFormedEntryWire(wire)) return;
@@ -322,10 +323,16 @@ async function handleRemoveWire(wire: CatalogRemoveWire): Promise<void> {
  */
 export async function connectCatalog(): Promise<void> {
   if (connectPromise) return connectPromise;
+  const generation = ++connectionGeneration;
+  function checkCurrent() {
+    if (generation !== connectionGeneration) throw new Error("Catalog connection cancelled");
+  }
   connectPromise = (async () => {
     const node = await getNode();
+    checkCurrent();
+    catalogNode = node;
     await node.joinRoomAsync(CATALOG_ROOM_ID);
-    joined = true;
+    checkCurrent();
 
     const answeredAt = new Map<string, number>();
 
@@ -337,7 +344,7 @@ export async function connectCatalog(): Promise<void> {
       if (log.length === 0) return;
       // A little jitter so multiple responders don't burst simultaneously.
       setTimeout(() => {
-        if (!joined) return;
+        if (generation !== connectionGeneration) return;
         for (const wire of log) node.sendMessage(requesterNodeId, wire, DELIVERY_RELIABLE, CATALOG_ROOM_ID);
       }, Math.random() * 400);
     }
@@ -363,8 +370,9 @@ export async function connectCatalog(): Promise<void> {
 
     // Ask once, after the wire listener above has had time to be registered.
     setTimeout(() => {
-      if (!joined) return;
+      if (generation !== connectionGeneration) return;
       void ensureDidIdentity().then((identity) => {
+        if (generation !== connectionGeneration) return;
         const request: CatalogHistoryRequestWire = {
           type: "tc-town:catalog-history-request",
           fromId: identity.did,
@@ -383,15 +391,15 @@ export function disconnectCatalog(): void {
     unsubscribeEvent();
     unsubscribeEvent = null;
   }
-  const wasJoined = joined;
-  joined = false;
+  connectionGeneration++;
   connectPromise = null;
-  if (!wasJoined) return;
-  void getNode()
-    .then((node) => node.leaveRoom(CATALOG_ROOM_ID))
-    .catch((error) => {
-      console.warn("catalog: failed to leave catalog room", error);
-    });
+  const node = catalogNode;
+  catalogNode = null;
+  try {
+    node?.leaveRoom(CATALOG_ROOM_ID);
+  } catch (error) {
+    console.warn("catalog: failed to leave catalog room", error);
+  }
 }
 
 // --- fetching + importing a catalog payload --------------------------------------

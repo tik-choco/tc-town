@@ -1,9 +1,4 @@
-// Unit tests for the character catalog's pure logic: defensive coercion of
-// anything read from storage/network, and the share-link CID parser. No mist
-// node, DOM storage, or crypto is touched by any of these — see
-// lib/catalog.ts's module doc for why that's required for the coercion
-// helpers to live safely in lib/catalogStore.ts / lib/catalogTypes.ts.
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { coerceCatalogPayload, type CatalogEntry } from "./catalogTypes";
 import {
   coerceCatalogEntry,
@@ -11,7 +6,41 @@ import {
   coercePublishState,
   evictOldestDirectoryEntries,
 } from "./catalogStore";
-import { parseCatalogShareInput } from "./catalog";
+import { connectCatalog, disconnectCatalog, parseCatalogShareInput } from "./catalog";
+import { getNode, subscribeEvent } from "./mistClient";
+
+vi.mock("./mistClient", async (importOriginal) => ({
+  ...await importOriginal<typeof import("./mistClient")>(),
+  getNode: vi.fn(),
+  subscribeEvent: vi.fn(() => () => {}),
+}));
+
+it("starts a new room join after disconnecting a pending attempt", async () => {
+  vi.useFakeTimers();
+  let finishFirstJoin!: () => void;
+  const joinRoomAsync = vi.fn()
+    .mockReturnValueOnce(new Promise<void>((resolve) => { finishFirstJoin = resolve; }))
+    .mockResolvedValueOnce(undefined);
+  const leaveRoom = vi.fn();
+  vi.mocked(getNode, { partial: true }).mockResolvedValue({ joinRoomAsync, leaveRoom });
+
+  try {
+    const firstJoin = connectCatalog();
+    await Promise.resolve();
+    expect(joinRoomAsync).toHaveBeenCalledTimes(1);
+    disconnectCatalog();
+    expect(leaveRoom).toHaveBeenCalledTimes(1);
+
+    await connectCatalog();
+    expect(joinRoomAsync).toHaveBeenCalledTimes(2);
+    finishFirstJoin();
+    await expect(firstJoin).rejects.toThrow("Catalog connection cancelled");
+    expect(subscribeEvent).toHaveBeenCalledTimes(1);
+  } finally {
+    disconnectCatalog();
+    vi.useRealTimers();
+  }
+});
 
 describe("coercePublishState", () => {
   it("accepts a well-formed record", () => {

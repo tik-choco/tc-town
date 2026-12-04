@@ -57,7 +57,8 @@ function formatDate(ms: number): string {
   }
 }
 
-type ConnectStatus = "connecting" | "connected" | "error";
+type ConnectStatus = "connecting" | "connected" | "error" | "offline";
+const CONNECT_TIMEOUT_MS = 15_000;
 
 interface EntryMessage {
   entryId: string;
@@ -136,17 +137,23 @@ export function CatalogView({ openSample, onSampleOpened }: {
   // re-run the exact same attempt after a failure.
   function beginConnect() {
     let cancelled = false;
-    connectCancelRef.current = () => {
+    const cancel = () => {
       cancelled = true;
+      window.clearTimeout(timeout);
     };
+    const timeout = window.setTimeout(() => {
+      cancel();
+      disconnectCatalog();
+      setConnectStatus("offline");
+    }, CONNECT_TIMEOUT_MS);
+    connectCancelRef.current = cancel;
     setConnectStatus("connecting");
-    connectCatalog()
-      .then(() => {
-        if (!cancelled) setConnectStatus("connected");
-      })
-      .catch(() => {
-        if (!cancelled) setConnectStatus("error");
-      });
+    function finish(status: "connected" | "error") {
+      if (cancelled) return;
+      cancel();
+      setConnectStatus(status);
+    }
+    void connectCatalog().then(() => finish("connected"), () => finish("error"));
   }
 
   useEffect(() => {
@@ -160,6 +167,7 @@ export function CatalogView({ openSample, onSampleOpened }: {
 
   function handleReconnect() {
     if (connectStatus === "connecting") return;
+    if (connectStatus === "error") disconnectCatalog();
     beginConnect();
   }
 
@@ -313,6 +321,16 @@ export function CatalogView({ openSample, onSampleOpened }: {
     </button>
   );
 
+  const offlineNotice = (
+    <div class="cat-conn-error">
+      <p class="cat-status cat-status-error" role="status">{messages.offline}</p>
+      <button class="cat-btn cat-btn-tonal cat-reconnect-btn" type="button" onClick={handleReconnect}>
+        <RefreshCw size={13} />
+        {messages.retry}
+      </button>
+    </div>
+  );
+
   return (
     <div class="cat-root">
       <header class="cat-page-head">
@@ -334,14 +352,8 @@ export function CatalogView({ openSample, onSampleOpened }: {
           </div>
         )}
         <span class={`cat-conn-status cat-conn-status-${connectStatus}`}>
-          {connectStatus === "connecting" && (
-            <>
-              <RefreshCw size={13} class="cat-spin-icon" />
-              {messages.connecting}
-            </>
-          )}
           {connectStatus === "connected" && messages.connected}
-          {connectStatus === "error" && messages.disconnected}
+          {(connectStatus === "error" || connectStatus === "offline") && messages.disconnected}
         </span>
       </header>
       {connectStatus === "error" && (
@@ -378,17 +390,25 @@ export function CatalogView({ openSample, onSampleOpened }: {
         </section>
       )}
 
-      <PlazaStage characterCount={importedIds.size} />
+      <PlazaStage characterCount={importedIds.size}>
+        {connectStatus === "connecting" && (
+          <p class="cat-empty" role="status">
+            <RefreshCw size={13} class="cat-spin-icon" /> {messages.connecting}
+          </p>
+        )}
+        {connectStatus === "offline" && offlineNotice}
+      </PlazaStage>
 
       <section class="cat-panel cat-directory">
         <div class="cat-panel-head">
           <h3>{messages.directory}</h3>
         </div>
 
+        {connectStatus === "offline" && offlineNotice}
         {entries.length === 0 ? (
           <div class="cat-empty-state">
             <Trees size={24} />
-            {connectStatus !== "error" && (
+            {(connectStatus === "connecting" || connectStatus === "connected") && (
               <p class="cat-empty">
                 {connectStatus === "connecting" ? messages.connecting : messages.empty}
               </p>

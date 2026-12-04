@@ -1,3 +1,4 @@
+import type { ComponentChildren } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import {
   User,
@@ -58,7 +59,7 @@ interface PlazaLogEntry {
   text: string;
 }
 
-export function PlazaStage({ characterCount }: { characterCount: number }) {
+export function PlazaStage({ characterCount, children }: { characterCount: number; children?: ComponentChildren }) {
   const [actors, setActors] = useState<PlazaActor[]>([]);
   const [loadingActors, setLoadingActors] = useState(true);
   const [phase, setPhase] = useState<PlazaTalkPhase>("idle");
@@ -264,6 +265,7 @@ export function PlazaStage({ characterCount }: { characterCount: number }) {
         </div>
       </div>
 
+      {children}
       {talkError && <p class="cat-status cat-status-error">{talkError}</p>}
 
       {actors.length > 0 && characterGuidance}

@@ -1,10 +1,10 @@
 // @vitest-environment happy-dom
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/preact";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/preact";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AppSettingsProvider } from "../hooks/useAppSettings";
 import catalogMessages from "../i18n/catalog.json";
 import { LANGUAGES, loadAppSettings, type Language } from "../lib/appSettings";
-import { connectCatalog } from "../lib/catalog";
+import { connectCatalog, disconnectCatalog } from "../lib/catalog";
 import { CatalogView } from "./CatalogView";
 
 vi.mock("../lib/appSettings", { spy: true });
@@ -24,10 +24,15 @@ vi.mock("../crypto/didIdentity", () => ({
   ensureDidIdentity: async () => ({ did: "local" }),
 }));
 vi.mock("./ChatView", () => ({ setPendingChatCharacterId: vi.fn() }));
-vi.mock("./PlazaStage", () => ({ PlazaStage: () => null }));
+vi.mock("../lib/plaza", () => ({
+  preparePlazaActors: async () => [],
+  hasConfiguredLlmProfile: () => false,
+  startPlazaTalk: vi.fn(),
+}));
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.restoreAllMocks();
   vi.resetAllMocks();
 });
@@ -54,6 +59,51 @@ it.each([
 
 describe.each(LANGUAGES)("CatalogView (%s)", (language) => {
   const messages = catalogMessages[language];
+
+  it("shows an offline notice in both panels and retries a pending join", async () => {
+    vi.useFakeTimers();
+    vi.mocked(connectCatalog).mockImplementation(() => new Promise(() => {}));
+    renderView(language);
+
+    const panels = [messages.activity, messages.directory].map((heading) =>
+      within(screen.getByRole("heading", { name: heading }).closest("section")!),
+    );
+    await act(async () => { await vi.advanceTimersByTimeAsync(14_999); });
+    for (const panel of panels) expect(panel.getByText(messages.connecting)).toBeTruthy();
+
+    await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+    for (const panel of panels) {
+      expect(panel.queryByText(messages.connecting)).toBeNull();
+      expect(panel.getByText(messages.offline)).toBeTruthy();
+      expect(panel.getByRole("button", { name: messages.retry })).toBeTruthy();
+    }
+    expect(screen.getByRole("button", { name: messages.createCharacter })).toBeTruthy();
+    expect(disconnectCatalog).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(panels[0].getByRole("button", { name: messages.retry }));
+    expect(connectCatalog).toHaveBeenCalledTimes(2);
+    for (const panel of panels) {
+      expect(panel.getByText(messages.connecting)).toBeTruthy();
+      expect(panel.queryByText(messages.offline)).toBeNull();
+    }
+  });
+
+  it("clears the timeout when the join succeeds", async () => {
+    vi.useFakeTimers();
+    vi.mocked(connectCatalog).mockImplementation(() => new Promise((resolve) => {
+      window.setTimeout(resolve, 1_000);
+    }));
+    renderView(language);
+
+    await act(async () => { await vi.advanceTimersByTimeAsync(1_000); });
+    expect(screen.getByText(messages.connected)).toBeTruthy();
+    expect(screen.getByText(messages.empty)).toBeTruthy();
+    await act(async () => { await vi.advanceTimersByTimeAsync(15_000); });
+    expect(screen.queryByText(messages.connecting)).toBeNull();
+    expect(screen.queryByText(messages.offline)).toBeNull();
+    expect(screen.queryByRole("button", { name: messages.retry })).toBeNull();
+    expect(disconnectCatalog).not.toHaveBeenCalled();
+  });
 
   it("explains an empty catalog after connecting", async () => {
     vi.mocked(connectCatalog).mockResolvedValue(undefined);
