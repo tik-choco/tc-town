@@ -2,6 +2,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact'
 import { useState } from 'preact/hooks'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { putBlob } from '../lib/idbBlobStore'
 import { emptyCharacterSheet, type Avatar, type Character } from '../types'
 import { CharacterAvatar } from './CharacterAvatar'
 import { AvatarPicker } from './AvatarPicker'
@@ -36,6 +37,7 @@ vi.mock('../lib/idbBlobStore', () => ({
 beforeEach(() => {
   library.state.models = library.defaultModels()
   library.listVrmModels.mockClear()
+  vi.mocked(putBlob).mockClear()
 })
 
 vi.mock('../vrm/loader', () => ({
@@ -81,9 +83,11 @@ it('reads the VRM library only once the VRM tab is opened', async () => {
 
   // Uploading an image on the default tab does not touch the library.
   const input = container.querySelector<HTMLInputElement>('input[type="file"]')!
-  expect(input.accept).toBe('image/*')
-  fireEvent.change(input, { target: { files: [new File(['png'], 'me.png', { type: 'image/png' })] } })
+  expect(input.accept).toBe('image/png,image/jpeg,image/webp')
+  const file = new File(['png'], 'me.png', { type: 'image/png' })
+  fireEvent.change(input, { target: { files: [file] } })
   await waitFor(() => expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ kind: 'image', mime: 'image/png' })))
+  expect(putBlob).toHaveBeenCalledWith(onChange.mock.calls[0][0].blobKey, file)
   window.dispatchEvent(new Event('tc-town:vrm-models-changed'))
   expect(library.listVrmModels).not.toHaveBeenCalled()
 
@@ -106,6 +110,24 @@ it('reads the VRM library only once the VRM tab is opened', async () => {
   await waitFor(() => expect(screen.queryByRole('button', { name: 'Hana' })).toBeNull())
   expect(screen.getByRole('button', { name: 'Aoi' })).toBeTruthy()
   expect(screen.getByRole('button', { name: 'Mio' })).toBeTruthy()
+})
+
+it.each([
+  [() => new File(['text'], 'avatar.txt', { type: 'text/plain' }), 'Choose a PNG, JPEG, or WebP image.'],
+  [() => new File(['png'], 'avatar.png'), 'Choose a PNG, JPEG, or WebP image.'],
+  [
+    () => new File([new Uint8Array(10_000_001)], 'avatar.png', { type: 'image/png' }),
+    'This image is too large. Choose an image that is 10 MB or smaller.',
+  ],
+])('rejects an invalid avatar image with guidance', async (makeFile, message) => {
+  const onChange = vi.fn()
+  const { container } = render(<AvatarPicker language="en" avatar={null} onChange={onChange} />)
+  const input = container.querySelector('input[type="file"]')!
+  fireEvent.change(input, { target: { files: [makeFile()] } })
+
+  expect((await screen.findByRole('alert')).textContent).toBe(message)
+  expect(onChange).not.toHaveBeenCalled()
+  expect(putBlob).not.toHaveBeenCalled()
 })
 
 it('shows import guidance for an empty VRM library and hides it once a model is available', async () => {

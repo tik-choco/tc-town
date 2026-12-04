@@ -7,6 +7,9 @@ import { putBlob, deleteBlob } from '../lib/idbBlobStore'
 import { listVrmModels, importVrmFile, deleteVrmModel, VRM_LIBRARY_EVENT_KEY, type VrmModelInfo } from '../vrm/library'
 import '../styles/avatar.css'
 
+const AVATAR_IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp']
+const MAX_AVATAR_IMAGE_BYTES = 10_000_000
+
 // Avatar chooser mounted by the character editor. Lets the user either upload
 // an image (stored in idbBlobStore) or pick / import a VRM model from the
 // shared library (schema-compatible with tc-vrm-viewer).
@@ -42,6 +45,14 @@ export function AvatarPicker(props: { language: Language; avatar: Avatar | null;
   const currentImageKey = props.avatar?.kind === 'image' ? props.avatar.blobKey : null
 
   const handleImageFile = async (file: File) => {
+    if (!AVATAR_IMAGE_TYPES.includes(file.type)) {
+      setError('avatarImageInvalidType')
+      return
+    }
+    if (file.size > MAX_AVATAR_IMAGE_BYTES) {
+      setError('avatarImageTooLarge')
+      return
+    }
     setError(null)
     setBusy(true)
     try {
@@ -49,7 +60,7 @@ export function AvatarPicker(props: { language: Language; avatar: Avatar | null;
       await putBlob(blobKey, file)
       // Drop the previously stored image so it doesn't orphan in IndexedDB.
       if (currentImageKey && !/^f:[0-9a-f]{64}$/.test(currentImageKey)) await deleteBlob(currentImageKey).catch(() => {})
-      props.onChange({ kind: 'image', blobKey, mime: file.type || 'image/png' })
+      props.onChange({ kind: 'image', blobKey, mime: file.type })
     } catch {
       setError('avatarImageSaveFailed')
     } finally {
@@ -151,7 +162,7 @@ export function AvatarPicker(props: { language: Language; avatar: Avatar | null;
             ref={imageInputRef}
             class="tc-avatar-picker__hidden-input"
             type="file"
-            accept="image/*"
+            accept={AVATAR_IMAGE_TYPES.join(',')}
             onChange={(event) => {
               const file = event.currentTarget.files?.[0]
               event.currentTarget.value = ''
