@@ -1,8 +1,9 @@
 // @vitest-environment happy-dom
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/preact'
+import { cleanup, createEvent, fireEvent, render, screen, waitFor, within } from '@testing-library/preact'
 import { useState } from 'preact/hooks'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { putBlob } from '../lib/idbBlobStore'
+import { createCharacter, getCharacter, saveCharacter } from '../lib/characterStorage'
+import { deleteBlob, getBlob, putBlob } from '../lib/idbBlobStore'
 import { emptyCharacterSheet, type Avatar, type Character } from '../types'
 import { CharacterAvatar } from './CharacterAvatar'
 import { AvatarPicker } from './AvatarPicker'
@@ -27,10 +28,12 @@ vi.mock('../vrm/library', () => ({
   deleteVrmModel: vi.fn(),
 }))
 
+const blobs = new Map<string, Blob>()
+
 vi.mock('../lib/idbBlobStore', () => ({
-  getBlob: async () => new Blob(['avatar'], { type: 'image/png' }),
-  putBlob: vi.fn(async () => {}),
-  deleteBlob: vi.fn(async () => {}),
+  getBlob: async (key: string) => blobs.get(key),
+  putBlob: vi.fn(async (key: string, blob: Blob) => { blobs.set(key, blob) }),
+  deleteBlob: vi.fn(async (key: string) => { blobs.delete(key) }),
   subscribeBlob: () => () => {},
 }))
 
@@ -38,13 +41,75 @@ beforeEach(() => {
   library.state.models = library.defaultModels()
   library.listVrmModels.mockClear()
   vi.mocked(putBlob).mockClear()
+  vi.mocked(deleteBlob).mockClear()
+  blobs.clear()
+  blobs.set('hana', new Blob(['avatar'], { type: 'image/png' }))
 })
 
 vi.mock('../vrm/loader', () => ({
   loadVrmForAvatar: async () => { throw new Error('Preview could not load') },
 }))
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+})
+
+function selectFile(input: Element, file: File) {
+  // File inputs retain the native change event in Preact compat.
+  fireEvent(input, createEvent.change(input, { target: { files: [file] } }))
+}
+
+it('keeps the saved image through a failed replacement save and cleans it up after a successful save', async () => {
+  const records = new Map<string, string>()
+  const write = (key: string, value: string) => { records.set(key, value) }
+  const setItem = vi.fn(write)
+  vi.stubGlobal('localStorage', {
+    getItem: (key: string) => records.get(key) ?? null,
+    setItem,
+    removeItem: (key: string) => records.delete(key),
+  })
+  const character = createCharacter('Hana')
+  const original = { kind: 'image', blobKey: 'hana', mime: 'image/png' } as const
+  const originalBlob = await getBlob(original.blobKey)
+  saveCharacter({ ...character, avatar: original })
+
+  const onChange = vi.fn<(avatar: Avatar | null) => void>()
+  const { container, unmount } = render(<AvatarPicker language="en" avatar={original} onChange={onChange} />)
+  const replacement = new File(['new avatar'], 'new.png', { type: 'image/png' })
+  const input = container.querySelector<HTMLInputElement>('input[type="file"]')!
+  selectFile(input, replacement)
+  await waitFor(() => expect(onChange).toHaveBeenCalledOnce())
+  const avatar = onChange.mock.calls[0][0]!
+  expect(deleteBlob).not.toHaveBeenCalled()
+
+  setItem.mockImplementationOnce(write).mockImplementationOnce(() => { throw new Error('Quota exceeded') })
+  const warning = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  try {
+    saveCharacter({ ...character, avatar })
+    expect(warning).toHaveBeenCalledOnce()
+  } finally {
+    warning.mockRestore()
+  }
+  unmount()
+  const reopened = getCharacter(character.id)!
+  expect(reopened.avatar).toEqual(original)
+  expect(await getBlob(reopened.avatar!.blobKey)).toBe(originalBlob)
+  expect(deleteBlob).not.toHaveBeenCalled()
+
+  let savedAvatarAtDeletion: Avatar | null | undefined
+  vi.mocked(deleteBlob).mockImplementationOnce(async (key) => {
+    savedAvatarAtDeletion = getCharacter(character.id)?.avatar
+    blobs.delete(key)
+  })
+  saveCharacter({ ...reopened, avatar })
+  expect(deleteBlob).toHaveBeenCalledExactlyOnceWith(original.blobKey)
+  expect(savedAvatarAtDeletion).toEqual(avatar)
+  const saved = getCharacter(character.id)!
+  expect(saved.avatar).toEqual(avatar)
+  expect(await getBlob(saved.avatar!.blobKey)).toBe(replacement)
+  expect(await getBlob(original.blobKey)).toBeUndefined()
+})
 
 it('moves focus and selection between the avatar tabs with the arrow keys', async () => {
   render(<AvatarPicker language="en" avatar={null} onChange={vi.fn()} />)
@@ -118,7 +183,7 @@ it('reads the VRM library only once the VRM tab is opened', async () => {
   const input = container.querySelector<HTMLInputElement>('input[type="file"]')!
   expect(input.accept).toBe('image/png,image/jpeg,image/webp')
   const file = new File(['png'], 'me.png', { type: 'image/png' })
-  fireEvent.change(input, { target: { files: [file] } })
+  selectFile(input, file)
   await waitFor(() => expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ kind: 'image', mime: 'image/png' })))
   expect(putBlob).toHaveBeenCalledWith(onChange.mock.calls[0][0].blobKey, file)
   window.dispatchEvent(new Event('tc-town:vrm-models-changed'))
@@ -156,7 +221,7 @@ it.each([
   const onChange = vi.fn()
   const { container } = render(<AvatarPicker language="en" avatar={null} onChange={onChange} />)
   const input = container.querySelector('input[type="file"]')!
-  fireEvent.change(input, { target: { files: [makeFile()] } })
+  selectFile(input, makeFile())
 
   expect((await screen.findByRole('alert')).textContent).toBe(message)
   expect(onChange).not.toHaveBeenCalled()
@@ -186,7 +251,7 @@ it('explains why a malformed VRM cannot be imported', async () => {
   fireEvent.click(screen.getByRole('tab', { name: 'VRMモデル' }))
   const input = container.querySelector('input[type="file"]')!
   const file = new File(['not a VRM'], 'invalid.vrm')
-  fireEvent.change(input, { target: { files: [file] } })
+  selectFile(input, file)
 
   expect((await screen.findByRole('alert')).textContent).toBe(
     'This file is not a valid VRM model. Choose another .vrm file.',

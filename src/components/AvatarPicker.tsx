@@ -3,7 +3,7 @@ import { X } from 'lucide-preact'
 import importMessages from '../i18n/characterImport.json'
 import type { Language } from '../lib/appSettings'
 import type { Avatar } from '../types'
-import { putBlob, deleteBlob } from '../lib/idbBlobStore'
+import { putBlob } from '../lib/idbBlobStore'
 import { listVrmModels, importVrmFile, deleteVrmModel, VRM_LIBRARY_EVENT_KEY, type VrmModelInfo } from '../vrm/library'
 import '../styles/avatar.css'
 
@@ -43,8 +43,6 @@ export function AvatarPicker(props: { language: Language; avatar: Avatar | null;
     }
   }, [tab])
 
-  const currentImageKey = props.avatar?.kind === 'image' ? props.avatar.blobKey : null
-
   const handleImageFile = async (file: File) => {
     if (!AVATAR_IMAGE_TYPES.includes(file.type)) {
       setError('avatarImageInvalidType')
@@ -59,8 +57,6 @@ export function AvatarPicker(props: { language: Language; avatar: Avatar | null;
     try {
       const blobKey = `avatar-img-${crypto.randomUUID()}`
       await putBlob(blobKey, file)
-      // Drop the previously stored image so it doesn't orphan in IndexedDB.
-      if (currentImageKey && !/^f:[0-9a-f]{64}$/.test(currentImageKey)) await deleteBlob(currentImageKey).catch(() => {})
       props.onChange({ kind: 'image', blobKey, mime: file.type })
     } catch {
       setError('avatarImageSaveFailed')
@@ -97,11 +93,6 @@ export function AvatarPicker(props: { language: Language; avatar: Avatar | null;
     refreshModels()
   }
 
-  const clear = () => {
-    if (currentImageKey && !/^f:[0-9a-f]{64}$/.test(currentImageKey)) deleteBlob(currentImageKey).catch(() => {})
-    props.onChange(null)
-  }
-
   const avatarLabel =
     props.avatar?.kind === 'image'
       ? '画像アバター'
@@ -119,7 +110,7 @@ export function AvatarPicker(props: { language: Language; avatar: Avatar | null;
           </span>
         </div>
         {props.avatar && (
-          <button type="button" class="tc-avatar-picker__btn tc-avatar-picker__btn--danger" onClick={clear}>
+          <button type="button" class="tc-avatar-picker__btn tc-avatar-picker__btn--danger" onClick={() => props.onChange(null)}>
             クリア
           </button>
         )}

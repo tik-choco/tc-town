@@ -167,12 +167,15 @@ export function saveCharacter(character: Character): void {
   const all = readAll();
   const next: Character = { ...character, updatedAt: new Date().toISOString() };
   const index = all.findIndex((c) => c.id === character.id);
+  const previousAvatar = all[index]?.avatar;
   if (index === -1) {
     all.push(next);
   } else {
     all[index] = next;
   }
-  if (writeAll(all)) requestStoragePersistence();
+  if (!writeAll(all)) return;
+  deleteUnusedImageAvatar(previousAvatar, all);
+  requestStoragePersistence();
 }
 
 export function deleteCharacter(id: string): void {
@@ -181,14 +184,16 @@ export function deleteCharacter(id: string): void {
   const remaining = all.filter((c) => c.id !== id);
   if (remaining.length === all.length) return;
   if (!writeAll(remaining)) return;
-  // Reclaim image avatar bytes from IndexedDB. VRM avatars live in the shared
-  // model library and may be referenced elsewhere, so we leave those alone.
-  if (target?.avatar?.kind === "image" && !/^f:[0-9a-f]{64}$/.test(target.avatar.blobKey)) {
-    void deleteBlob(target.avatar.blobKey).catch((error) => {
-      console.warn("characterStorage: failed to delete avatar blob", error);
-    });
-  }
+  deleteUnusedImageAvatar(target?.avatar, remaining);
   writeAll(remaining);
+}
+
+function deleteUnusedImageAvatar(avatar: Avatar | null | undefined, characters: Character[]): void {
+  if (avatar?.kind !== "image" || /^f:[0-9a-f]{64}$/.test(avatar.blobKey)) return;
+  if (characters.some((c) => c.avatar?.kind === "image" && c.avatar.blobKey === avatar.blobKey)) return;
+  void deleteBlob(avatar.blobKey).catch((error) => {
+    console.warn("characterStorage: failed to delete avatar blob", error);
+  });
 }
 
 function generateId(): string {
