@@ -11,6 +11,10 @@ export type AppView = 'characters' | 'worlds' | 'chat' | 'voice' | 'settings' | 
 type NavigationOptions = { focusCharacterName?: boolean };
 type NavigationListener = (view: AppView, options?: NavigationOptions) => void;
 
+export function requestCharacterCreation(): void {
+  requestNavigate("characters", { focusCharacterName: true });
+}
+
 const listeners = new Set<NavigationListener>();
 
 /** App shell subscribes once; returns an unsubscribe fn. */

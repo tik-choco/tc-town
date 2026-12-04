@@ -8,7 +8,7 @@ import { SettingsView } from './views/SettingsView'
 import { CatalogView, setPendingCatalogShareCid } from './views/CatalogView'
 import { Onboarding } from './components/Onboarding'
 import { markOnboardingDone, shouldShowOnboarding, subscribeOnboardingRequests } from './lib/onboarding'
-import { subscribeNavigationRequests, type AppView } from './lib/navigation'
+import { requestCharacterCreation, subscribeNavigationRequests, type AppView } from './lib/navigation'
 import { parseCatalogShareInput } from './lib/catalog'
 import { hasPendingVaultLink } from './lib/vault/link'
 import { useLlmConfig, useRoomProviders } from '@tik-choco/mistai/preact'
@@ -87,6 +87,11 @@ export function App() {
     setOnboarding(null)
   }
 
+  function startCharacterCreation() {
+    closeOnboarding()
+    requestCharacterCreation()
+  }
+
   function trySampleConversation() {
     closeOnboarding()
     setNavigation({ view: 'catalog', focusCharacterName: false })
@@ -133,7 +138,7 @@ export function App() {
           {view === 'settings' && <SettingsView />}
         </div>
       </main>
-      {onboarding && <Onboarding onClose={closeOnboarding} onTrySample={trySampleConversation} trigger={onboarding.trigger} />}
+      {onboarding && <Onboarding onClose={closeOnboarding} onTrySample={trySampleConversation} onCreateCharacter={startCharacterCreation} trigger={onboarding.trigger} />}
     </div>
   )
 }

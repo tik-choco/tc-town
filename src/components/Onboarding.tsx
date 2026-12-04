@@ -31,7 +31,7 @@ function inputValue(event: Event): string {
   return (event.target as HTMLInputElement).value;
 }
 
-export function Onboarding(props: { onClose: () => void; onTrySample: () => void; trigger?: HTMLElement }) {
+export function Onboarding(props: { onClose: () => void; onTrySample: () => void; onCreateCharacter: () => void; trigger?: HTMLElement }) {
   const [step, setStep] = useState(0);
   const titleId = useId();
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -199,6 +199,9 @@ export function Onboarding(props: { onClose: () => void; onTrySample: () => void
             <>
               <button class="ob-btn" type="button" onClick={props.onTrySample}>
                 {catalogMessages[language].sampleAction}
+              </button>
+              <button class="ob-btn" type="button" onClick={props.onCreateCharacter}>
+                {catalogMessages[language].createCharacter}
               </button>
               <button class="ob-btn ob-btn-accent" type="button" onClick={() => setStep(1)}>
                 {messages.start}

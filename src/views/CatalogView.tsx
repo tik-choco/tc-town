@@ -25,7 +25,7 @@ import {
 } from "../lib/catalog";
 import { listCharacters, subscribeCharacters } from "../lib/characterStorage";
 import { ensureDidIdentity } from "../crypto/didIdentity";
-import { requestNavigate } from "../lib/navigation";
+import { requestCharacterCreation, requestNavigate } from "../lib/navigation";
 import { setPendingChatCharacterId } from "./ChatView";
 import { PlazaStage } from "./PlazaStage";
 import { useAppSettings } from "../hooks/useAppSettings";
@@ -301,7 +301,6 @@ export function CatalogView({ openSample, onSampleOpened }: {
   // import or a result to show (see the pending-cid effect's comment above)
   // — so the rendered `open` state ORs the user's own toggle with that.
   const shareDetailsOpen = shareOpen || shareBusy || shareMessage !== null;
-  const createCharacter = () => requestNavigate("characters", { focusCharacterName: true });
 
   const sampleButton = (
     <button
@@ -327,7 +326,7 @@ export function CatalogView({ openSample, onSampleOpened }: {
             <button
               class="cat-btn cat-btn-accent"
               type="button"
-              onClick={createCharacter}
+              onClick={requestCharacterCreation}
             >
               {messages.createCharacter}
             </button>
@@ -371,7 +370,7 @@ export function CatalogView({ openSample, onSampleOpened }: {
           </div>
           {sampleReply && importedIds.size === 0 && (
             <div>
-              <button class="cat-btn cat-btn-accent" type="button" onClick={createCharacter}>
+              <button class="cat-btn cat-btn-accent" type="button" onClick={requestCharacterCreation}>
                 {messages.createCharacter}
               </button>
             </div>

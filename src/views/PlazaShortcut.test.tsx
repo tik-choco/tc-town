@@ -73,6 +73,28 @@ it.each([
   expect(requestChatCompletion).not.toHaveBeenCalled();
 });
 
+it("opens character creation from the welcome guide while Plaza connects", async () => {
+  expect(localStorage.length).toBe(0);
+  vi.mocked(connectCatalog).mockReturnValue(new Promise(() => {}));
+
+  const { unmount } = render(<AppSettingsProvider><App /></AppSettingsProvider>);
+  const guide = within(screen.getByRole("dialog"));
+  fireEvent.click(guide.getByRole("button", { name: "キャラクターを作る" }));
+
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(within(screen.getByRole("navigation")).getByRole("button", { name: "キャラクター" })
+    .getAttribute("aria-current")).toBe("page");
+  const name = screen.getByPlaceholderText("新しいキャラクター名");
+  await waitFor(() => expect(document.activeElement).toBe(name));
+  fireEvent.input(name, { target: { value: "First character" } });
+  fireEvent.keyDown(name, { key: "Enter" });
+
+  unmount();
+  render(<AppSettingsProvider><App /></AppSettingsProvider>);
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(screen.getByRole("button", { name: /First character/ })).toBeTruthy();
+});
+
 it.each([
   ["ja", "loading", "作成", "click"],
   ["en", "populated", "Create", "Enter"],

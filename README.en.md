@@ -7,7 +7,7 @@ TC Town is a web app for conversations with characters and supports VRM avatars.
 ## Create and save your first character
 
 1. [Open the public demo](https://tik-choco.github.io/tc-town/).
-2. Click **Close** in the welcome guide, then click **Create a character** in the **Plaza**.
+2. Select **Create a character** in the welcome guide.
 3. Enter a name in the field marked **新しいキャラクター名** (new character name) and click **Create**. The character opens and is saved automatically in this browser.
 4. Reload the page and open **Characters**. Check that the name you entered still appears in the list.
 
