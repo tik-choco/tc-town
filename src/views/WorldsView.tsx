@@ -96,7 +96,6 @@ export function WorldsView() {
   const [enrichBusy, setEnrichBusy] = useState(false);
   const [enrichError, setEnrichError] = useState<string | null>(null);
   const selectedRef = useRef(selectedId);
-  selectedRef.current = selectedId;
   const loadedRef = useRef<WorldSetting | null>(null);
 
   // Keep the sidebar list in sync with storage (this tab or another).
@@ -114,8 +113,7 @@ export function WorldsView() {
         description: editing.description === previous.description ? found.description : editing.description,
       } : found ?? null;
       loadedRef.current = found ?? null;
-      draftRef.current = next;
-      setDraft(next);
+      setCurrentDraft(next);
       if (!found) cancelAutoSave();
     };
     const unsubscribe = subscribeWorlds(refresh);
@@ -137,9 +135,13 @@ export function WorldsView() {
   // short debounce, `dirtyRef` keeps programmatic draft loads from re-saving,
   // and pending edits are flushed on selection change / unmount.
   const draftRef = useRef<WorldSetting | null>(null);
-  draftRef.current = draft;
   const dirtyRef = useRef(false);
   const autoSaveTimer = useRef<number | undefined>(undefined);
+
+  function setCurrentDraft(next: WorldSetting | null) {
+    draftRef.current = next;
+    setDraft(next);
+  }
 
   function flushAutoSave() {
     if (autoSaveTimer.current) {
@@ -177,7 +179,10 @@ export function WorldsView() {
   }
 
   // Flush pending edits when the view unmounts (e.g. switching tabs).
-  useEffect(() => flushAutoSave, []);
+  useEffect(() => () => {
+    flushAutoSave();
+    draftRef.current = null;
+  }, []);
   useEffect(() => {
     window.addEventListener('tc-town:before-restore', flushAutoSave);
     return () => window.removeEventListener('tc-town:before-restore', flushAutoSave);
@@ -188,16 +193,21 @@ export function WorldsView() {
     // Persist any still-debouncing edits to the previous world first.
     flushAutoSave();
     if (!selectedId) {
-      setDraft(null);
+      setCurrentDraft(null);
       return;
     }
     const found = getWorld(selectedId);
     loadedRef.current = found ?? null;
-    setDraft(found ? { ...found } : null);
+    setCurrentDraft(found ? { ...found } : null);
     setEnrichError(null);
   }, [selectedId]);
 
   const members = draft ? characters.filter((c) => c.worldId === draft.id) : [];
+
+  function selectWorld(id: string | null) {
+    selectedRef.current = id;
+    setSelectedId(id);
+  }
 
   function handleCreate() {
     const name = newName.trim();
@@ -211,11 +221,13 @@ export function WorldsView() {
     setStorageError(null);
     setNewName("");
     setWorlds(listWorlds());
-    setSelectedId(world.id);
+    selectWorld(world.id);
   }
 
   function updateDraft<K extends keyof WorldSetting>(key: K, value: WorldSetting[K]) {
-    setDraft((prev) => (prev ? { ...prev, [key]: value } : prev));
+    const current = draftRef.current;
+    if (!current) return;
+    setCurrentDraft({ ...current, [key]: value });
     scheduleAutoSave();
   }
 
@@ -231,13 +243,21 @@ export function WorldsView() {
       return;
     }
     setStorageError(null);
-    setSelectedId(null);
+    selectWorld(null);
     setWorlds(listWorlds());
   }
 
   function handleInsertTemplate() {
     if (!draft || draft.description.trim()) return;
     updateDraft("description", DESCRIPTION_TEMPLATE);
+  }
+
+  function isCurrentDraft(original: WorldSetting) {
+    const current = draftRef.current;
+    return selectedRef.current === original.id
+      && current?.id === original.id
+      && current.name === original.name
+      && current.description === original.description;
   }
 
   async function handleEnrich() {
@@ -247,10 +267,12 @@ export function WorldsView() {
     try {
       const messages = buildEnrichMessages(draft, members);
       const result = await requestChatCompletion(undefined, messages, { task: "world" });
+      if (!isCurrentDraft(draft)) return;
       const cleaned = result.trim();
       if (!cleaned) throw new Error("AIから応答がありませんでした。");
       updateDraft("description", cleaned);
     } catch (error) {
+      if (!isCurrentDraft(draft)) return;
       setEnrichError(`AIでのふくらませに失敗しました: ${error instanceof Error ? error.message : String(error)}`);
     } finally {
       setEnrichBusy(false);
@@ -284,7 +306,7 @@ export function WorldsView() {
               key={w.id}
               type="button"
               class={"wv-list-item" + (w.id === selectedId ? " is-active" : "")}
-              onClick={() => setSelectedId(w.id)}
+              onClick={() => selectWorld(w.id)}
             >
               <span class="wv-list-icon">
                 <Globe size={18} />

@@ -1,14 +1,16 @@
 // @vitest-environment happy-dom
-import { cleanup, fireEvent, render, screen } from "@testing-library/preact";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/preact";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AppSettingsProvider } from "../hooks/useAppSettings";
 import firstRunMessages from "../i18n/firstRun.json";
 import storageMessages from "../i18n/worldsStorage.json";
 import { LANGUAGES, loadAppSettings, type Language } from "../lib/appSettings";
-import { createWorld, listWorlds } from "../lib/worlds";
+import { requestChatCompletion } from "../lib/llm";
+import { createWorld, getWorld, listWorlds, saveWorld } from "../lib/worlds";
 import { WorldsView } from "./WorldsView";
 
 vi.mock("../lib/appSettings", { spy: true });
+vi.mock("../lib/llm", () => ({ requestChatCompletion: vi.fn() }));
 vi.mock("../lib/network", () => ({ rooms: {} }));
 vi.mock("../components/CharacterAvatar", () => ({ CharacterAvatar: () => null }));
 
@@ -40,6 +42,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
@@ -85,5 +88,69 @@ describe.each(LANGUAGES)("WorldsView (%s)", (language) => {
     storage.failReads = true;
     renderView(language);
     expect(screen.getByRole("alert").textContent).toBe(storageText.loadError);
+  });
+});
+
+describe("WorldsView description generation", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  function startGeneration() {
+    let resolveResponse!: (description: string) => void;
+    vi.mocked(requestChatCompletion).mockReturnValueOnce(new Promise((resolve) => {
+      resolveResponse = resolve;
+    }));
+    fireEvent.click(screen.getByRole("button", { name: "AIでふくらませる" }));
+
+    return async () => {
+      await act(async () => resolveResponse("Generated description"));
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(600);
+      });
+    };
+  }
+
+  it("preserves both stored descriptions after switching worlds", async () => {
+    const harbor = createWorld("Harbor");
+    const forest = createWorld("Forest");
+    saveWorld({ ...harbor, description: "Harbor description" });
+    saveWorld({ ...forest, description: "Forest description" });
+    renderView("en");
+
+    const finishGeneration = startGeneration();
+    fireEvent.click(screen.getByRole("button", { name: /Forest/ }));
+    await finishGeneration();
+
+    expect(getWorld(harbor.id)?.description).toBe("Harbor description");
+    expect(getWorld(forest.id)?.description).toBe("Forest description");
+  });
+
+  it("preserves a description edited while generation is pending", async () => {
+    const world = createWorld("Harbor");
+    renderView("en");
+
+    const finishGeneration = startGeneration();
+    const description = screen.getByPlaceholderText("時代、場所、社会、雰囲気、ルールなど自由に記述してください");
+    fireEvent.input(description, { target: { value: "Handwritten description" } });
+    await finishGeneration();
+
+    expect(getWorld(world.id)?.description).toBe("Handwritten description");
+  });
+
+  it("saves the generated description when the draft stays current", async () => {
+    const world = createWorld("Harbor");
+    renderView("en");
+
+    const description = screen.getByPlaceholderText("時代、場所、社会、雰囲気、ルールなど自由に記述してください");
+    fireEvent.input(description, { target: { value: "Original description" } });
+    const finishGeneration = startGeneration();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(600);
+    });
+    expect(getWorld(world.id)?.description).toBe("Original description");
+    await finishGeneration();
+
+    expect(getWorld(world.id)?.description).toBe("Generated description");
   });
 });
