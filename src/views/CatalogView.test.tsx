@@ -207,13 +207,13 @@ describe.each(LANGUAGES)("CatalogView (%s)", (language) => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
-  it("offers Mina's sample conversation from the connection error", async () => {
+  it("offers Mina's sample conversation when the connection fails", async () => {
     vi.mocked(connectCatalog).mockRejectedValue(new Error("Transport unavailable"));
     const fetchRequest = vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("Unexpected request"));
     renderView(language);
 
-    const alert = await screen.findByRole("alert");
-    const sampleButton = within(alert.parentElement!).getByRole("button", { name: messages.sampleAction });
+    await screen.findByRole("alert");
+    const sampleButton = screen.getByRole("button", { name: messages.sampleAction });
     expect(screen.queryByText(messages.sampleGreeting)).toBeNull();
     fireEvent.click(sampleButton);
 
@@ -231,8 +231,8 @@ describe.each(LANGUAGES)("CatalogView (%s)", (language) => {
     const unsubscribe = subscribeNavigationRequests(navigation);
     renderView(language);
 
-    const alert = await screen.findByRole("alert");
-    fireEvent.click(within(alert.parentElement!).getByRole("button", { name: messages.sampleAction }));
+    await screen.findByRole("alert");
+    fireEvent.click(screen.getByRole("button", { name: messages.sampleAction }));
     const conversation = within(screen.getByRole("region", { name: messages.sampleAction }));
     expect(conversation.queryByRole("button", { name: messages.sampleCreateOwn })).toBeNull();
 

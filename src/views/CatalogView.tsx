@@ -328,17 +328,6 @@ export function CatalogView({ openSample, onSampleOpened }: {
   // — so the rendered `open` state ORs the user's own toggle with that.
   const shareDetailsOpen = shareOpen || shareBusy || shareMessage !== null;
 
-  const sampleButton = (
-    <button
-      class="cat-btn cat-btn-tonal"
-      type="button"
-      aria-expanded={showSample}
-      onClick={() => setSampleOpen(!sampleOpen)}
-    >
-      {messages.sampleAction}
-    </button>
-  );
-
   const offlineNotice = (
     <div class="cat-conn-error">
       <p class="cat-status cat-status-error" role="status">{messages.offline}</p>
@@ -356,24 +345,29 @@ export function CatalogView({ openSample, onSampleOpened }: {
           <Trees size={22} />
           <h2>{messages.title}</h2>
         </div>
-        {importedIds.size === 0 && (
-          <div class="cat-first-character">
-            <p class="cat-hint">{messages.firstCharacter}</p>
-            <button
-              class="cat-btn cat-btn-accent"
-              type="button"
-              onClick={requestCharacterCreation}
-            >
-              {messages.createCharacter}
-            </button>
-            {connectStatus !== "error" && sampleButton}
-          </div>
-        )}
         <span role="status" class={`cat-conn-status cat-conn-status-${connectStatus}`}>
           {connectStatus === "connected" && messages.connected}
           {(connectStatus === "error" || connectStatus === "offline") && messages.disconnected}
         </span>
       </header>
+      {importedIds.size === 0 && (
+        <div class="cat-panel cat-start">
+          <p class="cat-hint">{messages.firstCharacter}</p>
+          <div class="cat-first-character">
+            <button class="cat-btn cat-btn-accent" type="button" onClick={requestCharacterCreation}>
+              {messages.createCharacter}
+            </button>
+            <button
+              class="cat-btn cat-btn-tonal"
+              type="button"
+              aria-expanded={showSample}
+              onClick={() => setSampleOpen(!sampleOpen)}
+            >
+              {messages.sampleAction}
+            </button>
+          </div>
+        </div>
+      )}
       {connectStatus === "error" && (
         <div class="cat-conn-error">
           <p class="cat-status cat-status-error" role="alert">{messages.joinError}</p>
@@ -381,7 +375,6 @@ export function CatalogView({ openSample, onSampleOpened }: {
             <RefreshCw size={13} />
             {messages.reconnect}
           </button>
-          {importedIds.size === 0 && sampleButton}
         </div>
       )}
       {showSample && (

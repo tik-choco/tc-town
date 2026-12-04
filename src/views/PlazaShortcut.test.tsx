@@ -6,6 +6,7 @@ import { AppSettingsProvider, useAppSettings } from "../hooks/useAppSettings";
 import messages from "../i18n/catalog.json";
 import { aiMessages } from "../i18n/ai";
 import firstRunMessages from "../i18n/firstRun.json";
+import navigationMessages from "../i18n/navigation.json";
 import { LANGUAGES, saveAppSettings, type Language } from "../lib/appSettings";
 import { connectCatalog, fetchAndImportCatalogCid, listCatalogEntries } from "../lib/catalog";
 import { createCharacter, listCharacters } from "../lib/characterStorage";
@@ -121,11 +122,18 @@ it.each([
   if (state === "populated") expect(await screen.findByText("Public character")).toBeTruthy();
   if (state === "failed") expect(await screen.findByText(messages[language].joinError)).toBeTruthy();
 
-  const header = within(container.querySelector(".cat-page-head")!);
-  const shortcut = header.getByRole<HTMLButtonElement>("button", { name: messages[language].createCharacter });
-  expect(header.getByText(messages[language].firstCharacter)).toBeTruthy();
+  const startPanel = container.querySelector<HTMLElement>(".cat-start")!;
+  const firstActions = within(startPanel);
+  const activity = screen.getByRole("heading", { name: messages[language].activity });
+  expect(startPanel.compareDocumentPosition(activity) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  const shortcut = firstActions.getByRole<HTMLButtonElement>("button", { name: messages[language].createCharacter });
+  expect(firstActions.getByText(messages[language].firstCharacter)).toBeTruthy();
   expect(shortcut.disabled).toBe(false);
   expect(shortcut.tabIndex).toBe(0);
+  const sample = firstActions.getByRole("button", { name: messages[language].sampleAction });
+  fireEvent.click(sample);
+  expect(screen.getByRole("region", { name: messages[language].sampleAction })).toBeTruthy();
+  fireEvent.click(sample);
   fireEvent.click(shortcut);
 
   const name = screen.getByPlaceholderText("新しいキャラクター名");
@@ -147,6 +155,14 @@ it.each([
   expect(listCharacters().map(({ sheet }) => sheet.name)).toEqual(["Local character"]);
   expect(screen.getByRole("button", { name: /Local character/ }).classList.contains("is-active")).toBe(true);
   expect(requestChatCompletion).not.toHaveBeenCalled();
+
+  fireEvent.click(within(screen.getByRole("navigation")).getByRole("button", {
+    name: navigationMessages[language].catalog,
+  }));
+  expect(container.querySelector(".cat-start")).toBeNull();
+  expect(screen.queryByRole("button", { name: messages[language].sampleAction })).toBeNull();
+  expect(screen.getByRole("heading", { name: messages[language].activity })).toBeTruthy();
+  expect(screen.getByRole("heading", { name: messages[language].directory })).toBeTruthy();
 });
 
 it.each([
