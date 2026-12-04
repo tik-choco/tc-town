@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'preact/hooks'
+import { useEffect, useId, useRef, useState } from 'preact/hooks'
 import { X } from 'lucide-preact'
 import importMessages from '../i18n/characterImport.json'
 import type { Language } from '../lib/appSettings'
@@ -16,6 +16,7 @@ const MAX_AVATAR_IMAGE_BYTES = 10_000_000
 export function AvatarPicker(props: { language: Language; avatar: Avatar | null; previewFailed?: boolean; onChange: (avatar: Avatar | null) => void }) {
   const imports = importMessages[props.language]
   const [tab, setTab] = useState<'image' | 'vrm'>(props.avatar?.kind === 'vrm' ? 'vrm' : 'image')
+  const pickerId = useId()
   const [models, setModels] = useState<VrmModelInfo[] | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<keyof typeof imports | null>(null)
@@ -124,30 +125,42 @@ export function AvatarPicker(props: { language: Language; avatar: Avatar | null;
         )}
       </div>
 
-      <div class="tc-avatar-picker__tabs" role="group" aria-label="アバターの種類">
-        <button
-          type="button"
-          aria-pressed={tab === 'image'}
-          class={`tc-avatar-picker__tab${tab === 'image' ? ' tc-avatar-picker__tab--active' : ''}`}
-          onClick={() => setTab('image')}
-        >
-          画像
-        </button>
-        <button
-          type="button"
-          aria-pressed={tab === 'vrm'}
-          class={`tc-avatar-picker__tab${tab === 'vrm' ? ' tc-avatar-picker__tab--active' : ''}`}
-          onClick={() => setTab('vrm')}
-        >
-          VRMモデル
-        </button>
+      <div class="tc-avatar-picker__tabs" role="tablist" aria-label="アバターの種類">
+        {(['image', 'vrm'] as const).map((mode) => (
+          <button
+            key={mode}
+            type="button"
+            role="tab"
+            id={`${pickerId}-${mode}-tab`}
+            aria-controls={`${pickerId}-${mode}-panel`}
+            aria-selected={tab === mode}
+            tabIndex={tab === mode ? 0 : -1}
+            class={`tc-avatar-picker__tab${tab === mode ? ' tc-avatar-picker__tab--active' : ''}`}
+            onClick={() => setTab(mode)}
+            onKeyDown={(event) => {
+              if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
+              event.preventDefault()
+              const next = mode === 'image' ? 'vrm' : 'image'
+              setTab(next)
+              event.currentTarget.ownerDocument.getElementById(`${pickerId}-${next}-tab`)?.focus()
+            }}
+          >
+            {mode === 'image' ? '画像' : 'VRMモデル'}
+          </button>
+        ))}
       </div>
 
       {error && <p class="tc-avatar-picker__error" role="alert">{imports[error]}</p>}
       {props.previewFailed && <p class="tc-avatar-picker__error" role="alert">{imports.avatarPreviewFailed}</p>}
 
-      {tab === 'image' ? (
-        <div class="tc-avatar-picker__panel">
+      <div
+        role="tabpanel"
+        id={`${pickerId}-image-panel`}
+        aria-labelledby={`${pickerId}-image-tab`}
+        hidden={tab !== 'image'}
+        class={tab === 'image' ? 'tc-avatar-picker__panel' : undefined}
+      >
+        {tab === 'image' && <>
           <div class="tc-avatar-picker__row">
             <button
               type="button"
@@ -169,9 +182,16 @@ export function AvatarPicker(props: { language: Language; avatar: Avatar | null;
               if (file) void handleImageFile(file)
             }}
           />
-        </div>
-      ) : (
-        <div class="tc-avatar-picker__panel">
+        </>}
+      </div>
+      <div
+        role="tabpanel"
+        id={`${pickerId}-vrm-panel`}
+        aria-labelledby={`${pickerId}-vrm-tab`}
+        hidden={tab !== 'vrm'}
+        class={tab === 'vrm' ? 'tc-avatar-picker__panel' : undefined}
+      >
+        {tab === 'vrm' && <>
           <div class="tc-avatar-picker__row">
             <button
               type="button"
@@ -225,8 +245,8 @@ export function AvatarPicker(props: { language: Language; avatar: Avatar | null;
               })}
             </ul>
           )}
-        </div>
-      )}
+        </>}
+      </div>
     </div>
   )
 }
