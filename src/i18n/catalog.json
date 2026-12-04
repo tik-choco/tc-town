@@ -40,7 +40,7 @@
     "startChat": "会話する",
     "shareLinkHint": "キャラクターの共有リンク（またはCID）を貼り付けてください。例：{example}",
     "shareLinkPlaceholder": "共有リンクまたはCID",
-    "profileHint": "あなたが公開したキャラクターに、作者名として表示される名前です。",
+    "profileHint": "キャラクターを公開・再公開すると、この名前がひろばの「みんなのキャラ」に作者名として表示されます。ここで名前を保存しても、ローカルに保存したキャラクターは共有されません。",
     "profilePlaceholder": "表示名（未設定の場合は空欄のまま表示されます）",
     "importSuccess": "「{name}」を取り込みました",
     "importSuccessWithoutVrm": "「{name}」を取り込みました（VRM本体が見つからず、アバターなしで取り込みました）"
@@ -86,7 +86,7 @@
     "startChat": "Start chatting",
     "shareLinkHint": "Paste the character’s share link or CID. Example: {example}",
     "shareLinkPlaceholder": "Share link or CID",
-    "profileHint": "This name appears as the author of characters you publish.",
+    "profileHint": "When you publish or republish a character publicly, this name appears as its author in Plaza’s Community characters list. Saving the name here doesn’t share any locally saved characters.",
     "profilePlaceholder": "Display name (optional)",
     "importSuccess": "Imported “{name}”.",
     "importSuccessWithoutVrm": "Imported “{name}” without an avatar because the VRM model could not be found."
@@ -132,7 +132,7 @@
     "startChat": "开始对话",
     "shareLinkHint": "请粘贴角色的分享链接或 CID。示例：{example}",
     "shareLinkPlaceholder": "分享链接或 CID",
-    "profileHint": "你发布的角色会将此名称显示为作者名。",
+    "profileHint": "公开发布或重新公开发布角色时，此名称会作为作者名显示在广场的“大家的角色”列表中。在这里保存名称不会分享保存在本地的角色。",
     "profilePlaceholder": "显示名称（选填）",
     "importSuccess": "已导入“{name}”。",
     "importSuccessWithoutVrm": "已导入“{name}”。由于找不到 VRM 模型，未导入虚拟形象。"
@@ -178,7 +178,7 @@
     "startChat": "開始對話",
     "shareLinkHint": "請貼上角色的分享連結或 CID。範例：{example}",
     "shareLinkPlaceholder": "分享連結或 CID",
-    "profileHint": "你發布的角色會將此名稱顯示為作者名稱。",
+    "profileHint": "公開發布或重新公開發布角色時，此名稱會作為作者名稱顯示在廣場的「大家的角色」清單中。在這裡儲存名稱不會分享儲存在本機的角色。",
     "profilePlaceholder": "顯示名稱（選填）",
     "importSuccess": "已匯入「{name}」。",
     "importSuccessWithoutVrm": "已匯入「{name}」。由於找不到 VRM 模型，未匯入虛擬形象。"

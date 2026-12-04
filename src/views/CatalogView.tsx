@@ -108,6 +108,7 @@ export function CatalogView({ openSample, onSampleOpened }: {
   const [entryMessage, setEntryMessage] = useState<EntryMessage | null>(null);
 
   const shareHintId = useId();
+  const profileHintId = useId();
   const shareInputRef = useRef<HTMLInputElement>(null);
   const directoryHeadingRef = useRef<HTMLHeadingElement>(null);
   const [shareInput, setShareInput] = useState("");
@@ -588,10 +589,12 @@ export function CatalogView({ openSample, onSampleOpened }: {
           <ChevronDown size={16} class="cat-collapsible-chevron" />
         </summary>
         <div class="cat-collapsible-body">
-          <p class="cat-hint">{messages.profileHint}</p>
+          <p class="cat-hint" id={profileHintId}>{messages.profileHint}</p>
           <input
             class="cat-input"
             type="text"
+            aria-label={messages.profilePlaceholder}
+            aria-describedby={profileHintId}
             placeholder={messages.profilePlaceholder}
             value={displayName}
             onInput={(e) => {

@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { AppSettingsProvider } from "../hooks/useAppSettings";
 import catalogMessages from "../i18n/catalog.json";
 import { LANGUAGES, loadAppSettings, type Language } from "../lib/appSettings";
-import { connectCatalog, disconnectCatalog, fetchAndImportCatalogCid, parseCatalogShareInput, shareLinkForCid } from "../lib/catalog";
+import { connectCatalog, disconnectCatalog, fetchAndImportCatalogCid, parseCatalogShareInput, publishCharacter, setCatalogProfile, shareLinkForCid } from "../lib/catalog";
 import { subscribeNavigationRequests } from "../lib/navigation";
 import { CatalogView, setPendingCatalogShareCid } from "./CatalogView";
 
@@ -14,6 +14,8 @@ vi.mock(import("../lib/catalog"), async (importOriginal) => ({
   connectCatalog: vi.fn(),
   disconnectCatalog: vi.fn(),
   fetchAndImportCatalogCid: vi.fn(),
+  publishCharacter: vi.fn(),
+  setCatalogProfile: vi.fn(),
   listCatalogEntries: () => [],
   subscribeCatalogDirectory: () => () => {},
   getCatalogProfile: () => ({ displayName: "" }),
@@ -126,6 +128,35 @@ it("announces share import results and keeps the chat button outside the live re
 
 describe.each(LANGUAGES)("CatalogView (%s)", (language) => {
   const messages = catalogMessages[language];
+
+  it("describes public attribution and only saves the profile when edited", async () => {
+    vi.useFakeTimers();
+    vi.mocked(connectCatalog).mockResolvedValue(undefined);
+    renderView(language);
+    await act(async () => {});
+
+    const summary = screen.getByText(messages.publicProfile, { selector: "summary span" });
+    const details = summary.closest("details")!;
+    expect(details.open).toBe(false);
+    details.open = true;
+    fireEvent(details, new Event("toggle"));
+    const input = within(details).getByRole<HTMLInputElement>("textbox", {
+      name: messages.profilePlaceholder,
+      description: messages.profileHint,
+    });
+    expect(setCatalogProfile).not.toHaveBeenCalled();
+    expect(publishCharacter).not.toHaveBeenCalled();
+
+    fireEvent.input(input, { target: { value: "New name" } });
+    expect(input.value).toBe("New name");
+    expect(setCatalogProfile).not.toHaveBeenCalled();
+    expect(publishCharacter).not.toHaveBeenCalled();
+
+    await act(async () => { await vi.advanceTimersByTimeAsync(500); });
+    expect(setCatalogProfile).toHaveBeenCalledExactlyOnceWith({ displayName: "New name" });
+    expect(publishCharacter).not.toHaveBeenCalled();
+    expect(connectCatalog).toHaveBeenCalledTimes(1);
+  });
 
   it("describes the input with a generated share-link example", async () => {
     vi.mocked(connectCatalog).mockResolvedValue(undefined);
