@@ -220,16 +220,25 @@ export function ChatView() {
   const config = loadLlmConfig() ?? emptyLlmConfig();
   const defaultRef = loadProviderSettings().tasks.default?.ref;
   const needsCharacter = characters.length === 0;
-  const needsModel = !characters.some((character) => resolveModel(config, character.llmRef ?? defaultRef));
+  const participantIds = state?.session.participantIds;
+  const needsModel = !characters.some((character) =>
+    (!participantIds?.length || participantIds.includes(character.id)) &&
+    resolveModel(config, character.llmRef ?? defaultRef),
+  );
   const guidance = needsCharacter || needsModel ? (
     <>
       <span>{needsCharacter ? messages.chatNeedsCharacter : messages.noModel}</span>
       <button
         type="button"
         class="tc-chat-btn tc-chat-btn-accent"
-        onClick={() => needsCharacter
-          ? requestNavigate("characters", { focusCharacterName: true })
-          : requestNavigate("settings")}
+        onClick={() => {
+          if (needsCharacter) {
+            requestNavigate("characters", { focusCharacterName: true });
+          } else {
+            setPendingChatSessionId(activeId);
+            requestNavigate("settings");
+          }
+        }}
       >
         {needsCharacter ? firstRunMessages[language].createCharacter : messages.settings}
       </button>

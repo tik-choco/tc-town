@@ -154,9 +154,12 @@ export function CharactersView({ focusName = false, savedCharacterId }: { focusN
   const [draft, setDraft] = useState<Character | null>(null);
   const [newName, setNewName] = useState("");
   const [createStatus, setCreateStatus] = useState<"characterSaved" | "characterSaveFailed" | null>(null);
+  const [confirmedCharacterId, setConfirmedCharacterId] = useState<string | null>(null);
+  const confirmedCharacter = characters.find((character) => character.id === confirmedCharacterId);
   useEffect(() => {
     if (!savedCharacterId) return;
     setSelectedId(savedCharacterId);
+    setConfirmedCharacterId(savedCharacterId);
     setCreateStatus("characterSaved");
   }, [savedCharacterId]);
   const newNameInputRef = useRef<HTMLInputElement>(null);
@@ -369,9 +372,15 @@ export function CharactersView({ focusName = false, savedCharacterId }: { focusN
       return;
     }
     setCreateStatus(isFirst ? "characterSaved" : null);
+    setConfirmedCharacterId(isFirst ? character.id : null);
     setNewName("");
     setCharacters(savedCharacters);
     setSelectedId(character.id);
+  }
+
+  function openConversation(characterId: string) {
+    setPendingChatCharacterId(characterId);
+    requestNavigate("chat");
   }
 
   function updateSheet(key: keyof CharacterSheet, value: string) {
@@ -690,9 +699,17 @@ export function CharactersView({ focusName = false, savedCharacterId }: { focusN
         </div>
 
         <div role="status">
-          {createStatus === "characterSaved" && characters.length > 0 &&
+          {createStatus === "characterSaved" && confirmedCharacter &&
             <p class="cv-status">{firstRun.characterSaved}</p>}
         </div>
+        {createStatus === "characterSaved" && confirmedCharacter && (
+          <div class="cv-status">
+            <button class="cv-btn cv-btn-accent" type="button" onClick={() => openConversation(confirmedCharacter.id)}>
+              <MessageCircle size={16} aria-hidden="true" />
+              {messages.talk}
+            </button>
+          </div>
+        )}
         {createStatus === "characterSaveFailed" &&
           <p class="cv-status cv-status-error" role="alert">{firstRun.characterSaveFailed}</p>}
         {characters.length > 0 && <div class="cv-import-row">{importButton}</div>}
@@ -790,10 +807,7 @@ export function CharactersView({ focusName = false, savedCharacterId }: { focusN
                   <button
                     class="cv-btn cv-btn-accent"
                     type="button"
-                    onClick={() => {
-                      setPendingChatCharacterId(draft.id);
-                      requestNavigate("chat");
-                    }}
+                    onClick={() => openConversation(draft.id)}
                   >
                     <MessageCircle size={16} aria-hidden="true" />
                     {messages.talk}

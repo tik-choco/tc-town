@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/preact'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/preact'
 import { afterEach, expect, it, vi } from 'vitest'
+import { emptyLlmConfig, saveLlmConfig } from '@tik-choco/mistai/llm-config'
 import { App } from './app'
 import { setPendingCatalogShareCid } from './views/CatalogView'
 import { AppSettingsProvider } from './hooks/useAppSettings'
@@ -13,6 +14,8 @@ import catalogMessages from './i18n/catalog.json'
 import characterMessages from './i18n/characters.json'
 import firstRunMessages from './i18n/firstRun.json'
 import navigationMessages from './i18n/navigation.json'
+import { aiMessages } from './i18n/ai'
+import { createSession, listSessions } from './lib/conversation'
 
 vi.mock(import('@tik-choco/mistai/preact'), async importOriginal => ({
   ...await importOriginal(),
@@ -123,6 +126,40 @@ function openFirstCharacterForm(language: 'ja' | 'en' | 'zh-CN') {
   expect(document.activeElement).toBe(name)
   return { guide, name }
 }
+
+it.each(['ja', 'en', 'zh-CN'] as const)('starts a conversation from the first-save confirmation in %s', async language => {
+  const { guide, name } = openFirstCharacterForm(language)
+  fireEvent.input(name, { target: { value: 'Minato' } })
+  fireEvent.submit(guide.getByRole('button', { name: firstRunMessages[language].create, exact: true }).closest('form')!)
+  const character = listCharacters()[0]
+  const confirmation = screen.getByRole('status').parentElement!
+  fireEvent.click(within(confirmation).getByRole('button', { name: characterMessages[language].talk }))
+
+  const navigation = within(screen.getByRole('navigation'))
+  const chat = navigation.getByRole('button', { name: navigationMessages[language].chat })
+  const settings = navigation.getByRole('button', { name: navigationMessages[language].settings })
+  const expectParticipant = () => waitFor(() => {
+    expect(screen.getByRole('button', { name: 'Minato' })).toBeTruthy()
+  })
+  expect(chat.getAttribute('aria-current')).toBe('page')
+  await expectParticipant()
+  expect(screen.getByText(aiMessages(language).noModel)).toBeTruthy()
+  const [session] = listSessions()
+  expect(session.participantIds).toEqual([character.id])
+  fireEvent.click(within(screen.getByRole('main')).getByRole('button', { name: aiMessages(language).settings }))
+  expect(settings.getAttribute('aria-current')).toBe('page')
+  const otherSession = createSession()
+  expect(listSessions()[0].id).toBe(otherSession.id)
+  saveLlmConfig({
+    ...emptyLlmConfig(),
+    providers: [{ id: 'mock', label: 'Mock', baseUrl: 'https://mock.invalid/v1', apiKey: '', models: ['chat'] }],
+    defaultModel: { providerId: 'mock', model: 'chat' },
+  })
+  fireEvent.click(chat)
+  await expectParticipant()
+  expect(screen.queryByText(aiMessages(language).noModel)).toBeNull()
+  expect(listSessions()).toHaveLength(2)
+})
 
 it.each(['ja', 'en', 'zh-CN'] as const)('validates and saves the first character inside the guide in %s', language => {
   const { guide, name } = openFirstCharacterForm(language)
