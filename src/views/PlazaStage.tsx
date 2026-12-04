@@ -1,3 +1,4 @@
+import { ImportStatus } from "./ImportStatus";
 import type { ComponentChildren } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import {
@@ -407,25 +408,22 @@ function PlazaActorPopover(props: { actor: PlazaActor; onClose: () => void }) {
             取り込み
           </button>
         )}
-        {message && (
-          <div class="cat-status-row cat-card-status">
-            <p class={"cat-status" + (message.error ? " cat-status-error" : "")}>{message.text}</p>
-            {!message.error && message.characterId && (
-              <button
-                class="cat-btn cat-btn-tonal cat-chat-cta"
-                type="button"
-                onClick={() => {
-                  setPendingChatCharacterId(message.characterId!);
-                  requestNavigate("chat");
-                  props.onClose();
-                }}
-              >
-                <MessageCircle size={13} />
-                会話する
-              </button>
-            )}
-          </div>
-        )}
+        <ImportStatus message={message} card>
+          {!message?.error && message?.characterId && (
+            <button
+              class="cat-btn cat-btn-tonal cat-chat-cta"
+              type="button"
+              onClick={() => {
+                setPendingChatCharacterId(message.characterId!);
+                requestNavigate("chat");
+                props.onClose();
+              }}
+            >
+              <MessageCircle size={13} />
+              会話する
+            </button>
+          )}
+        </ImportStatus>
       </div>
     </div>
   );

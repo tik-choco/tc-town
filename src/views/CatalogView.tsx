@@ -27,6 +27,7 @@ import { listCharacters, subscribeCharacters } from "../lib/characterStorage";
 import { ensureDidIdentity } from "../crypto/didIdentity";
 import { requestCharacterCreation, requestNavigate } from "../lib/navigation";
 import { setPendingChatCharacterId } from "./ChatView";
+import { ImportStatus } from "./ImportStatus";
 import { PlazaStage } from "./PlazaStage";
 import { useAppSettings } from "../hooks/useAppSettings";
 import catalogMessages from "../i18n/catalog.json";
@@ -351,7 +352,7 @@ export function CatalogView({ openSample, onSampleOpened }: {
             {connectStatus !== "error" && sampleButton}
           </div>
         )}
-        <span class={`cat-conn-status cat-conn-status-${connectStatus}`}>
+        <span role="status" class={`cat-conn-status cat-conn-status-${connectStatus}`}>
           {connectStatus === "connected" && messages.connected}
           {(connectStatus === "error" || connectStatus === "offline") && messages.disconnected}
         </span>
@@ -391,15 +392,15 @@ export function CatalogView({ openSample, onSampleOpened }: {
       )}
 
       <PlazaStage characterCount={importedIds.size}>
-        {connectStatus === "connecting" && (
-          <p class="cat-empty" role="status">
-            <RefreshCw size={13} class="cat-spin-icon" /> {messages.connecting}
-          </p>
-        )}
+        <p class={connectStatus === "connecting" ? "cat-empty" : "cat-empty-live-region"} role="status">
+          {connectStatus === "connecting" && (
+            <><RefreshCw size={13} class="cat-spin-icon" aria-hidden="true" /> {messages.connecting}</>
+          )}
+        </p>
         {connectStatus === "offline" && offlineNotice}
       </PlazaStage>
 
-      <section class="cat-panel cat-directory">
+      <section class="cat-panel cat-directory" aria-busy={connectStatus === "connecting"}>
         <div class="cat-panel-head">
           <h3>{messages.directory}</h3>
         </div>
@@ -479,23 +480,18 @@ export function CatalogView({ openSample, onSampleOpened }: {
                       {alreadyImported ? messages.reimportCharacter : messages.importCharacter}
                     </button>
                   )}
-                  {entryMessage && entryMessage.entryId === entry.entryId && (
-                    <div class="cat-status-row cat-card-status">
-                      <p class={"cat-status" + (entryMessage.error ? " cat-status-error" : "")}>
-                        {entryMessage.text}
-                      </p>
-                      {!entryMessage.error && entryMessage.characterId && (
-                        <button
-                          class="cat-btn cat-btn-tonal cat-chat-cta"
-                          type="button"
-                          onClick={() => goToChat(entryMessage.characterId!)}
-                        >
-                          <MessageCircle size={13} />
-                          {messages.startChat}
-                        </button>
-                      )}
-                    </div>
-                  )}
+                  <ImportStatus message={entryMessage?.entryId === entry.entryId ? entryMessage : null} card>
+                    {entryMessage?.entryId === entry.entryId && !entryMessage.error && entryMessage.characterId && (
+                      <button
+                        class="cat-btn cat-btn-tonal cat-chat-cta"
+                        type="button"
+                        onClick={() => goToChat(entryMessage.characterId!)}
+                      >
+                        <MessageCircle size={13} />
+                        {messages.startChat}
+                      </button>
+                    )}
+                  </ImportStatus>
                 </article>
               );
             })}
@@ -546,21 +542,18 @@ export function CatalogView({ openSample, onSampleOpened }: {
               {messages.importCharacter}
             </button>
           </div>
-          {shareMessage && (
-            <div class="cat-status-row">
-              <p class={"cat-status" + (shareMessage.error ? " cat-status-error" : "")}>{shareMessage.text}</p>
-              {!shareMessage.error && shareMessage.characterId && (
-                <button
-                  class="cat-btn cat-btn-tonal cat-chat-cta"
-                  type="button"
-                  onClick={() => goToChat(shareMessage.characterId!)}
-                >
-                  <MessageCircle size={13} />
-                  {messages.startChat}
-                </button>
-              )}
-            </div>
-          )}
+          <ImportStatus message={shareMessage}>
+            {!shareMessage?.error && shareMessage?.characterId && (
+              <button
+                class="cat-btn cat-btn-tonal cat-chat-cta"
+                type="button"
+                onClick={() => goToChat(shareMessage.characterId!)}
+              >
+                <MessageCircle size={13} />
+                {messages.startChat}
+              </button>
+            )}
+          </ImportStatus>
         </div>
       </details>
 

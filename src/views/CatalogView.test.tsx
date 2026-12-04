@@ -4,13 +4,15 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { AppSettingsProvider } from "../hooks/useAppSettings";
 import catalogMessages from "../i18n/catalog.json";
 import { LANGUAGES, loadAppSettings, type Language } from "../lib/appSettings";
-import { connectCatalog, disconnectCatalog } from "../lib/catalog";
+import { connectCatalog, disconnectCatalog, fetchAndImportCatalogCid } from "../lib/catalog";
 import { CatalogView } from "./CatalogView";
 
 vi.mock("../lib/appSettings", { spy: true });
 vi.mock("../lib/catalog", () => ({
   connectCatalog: vi.fn(),
   disconnectCatalog: vi.fn(),
+  fetchAndImportCatalogCid: vi.fn(),
+  parseCatalogShareInput: (value: string) => value.startsWith("bafy") ? value : null,
   listCatalogEntries: () => [],
   subscribeCatalogDirectory: () => () => {},
   getCatalogProfile: () => ({ displayName: "" }),
@@ -57,6 +59,34 @@ it.each([
   expect(screen.getByPlaceholderText(catalogMessages[language].profilePlaceholder)).toBeTruthy();
 });
 
+it("announces share import results and keeps the chat button outside the live region", async () => {
+  const messages = catalogMessages.en;
+  vi.mocked(connectCatalog).mockResolvedValue(undefined);
+  vi.mocked(fetchAndImportCatalogCid)
+    .mockResolvedValueOnce({ name: "Test character", characterId: "character", missingVrm: false })
+    .mockRejectedValueOnce(new Error("Import failed"));
+  renderView("en");
+
+  const summary = screen.getByText(messages.importFromShareLink, { selector: "summary span" });
+  const details = summary.closest("details")!;
+  details.open = true;
+  fireEvent(details, new Event("toggle"));
+  const panel = within(details);
+  const status = panel.getByRole("status");
+  fireEvent.input(panel.getByPlaceholderText(messages.shareLinkPlaceholder), {
+    target: { value: "bafy123abc" },
+  });
+  const importButton = panel.getByRole("button", { name: messages.importCharacter });
+  fireEvent.click(importButton);
+
+  expect(await panel.findByText(messages.importSuccess.replace("{name}", "Test character"))).toBe(status);
+  expect(panel.getByRole("button", { name: messages.startChat })).toBeTruthy();
+  expect(within(status).queryByRole("button")).toBeNull();
+
+  fireEvent.click(importButton);
+  expect((await panel.findByRole("alert")).textContent).toBe(messages.importError);
+});
+
 describe.each(LANGUAGES)("CatalogView (%s)", (language) => {
   const messages = catalogMessages[language];
 
@@ -95,8 +125,11 @@ describe.each(LANGUAGES)("CatalogView (%s)", (language) => {
     }));
     renderView(language);
 
+    const directory = screen.getByRole("heading", { name: messages.directory }).closest("section");
+    expect(directory?.getAttribute("aria-busy")).toBe("true");
     await act(async () => { await vi.advanceTimersByTimeAsync(1_000); });
-    expect(screen.getByText(messages.connected)).toBeTruthy();
+    expect(directory?.getAttribute("aria-busy")).toBe("false");
+    expect(screen.getByText(messages.connected).getAttribute("role")).toBe("status");
     expect(screen.getByText(messages.empty)).toBeTruthy();
     await act(async () => { await vi.advanceTimersByTimeAsync(15_000); });
     expect(screen.queryByText(messages.connecting)).toBeNull();

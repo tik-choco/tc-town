@@ -134,6 +134,10 @@
   color: var(--danger);
 }
 
+.cat-empty-live-region {
+  position: absolute;
+}
+
 .cat-card-status {
   margin-top: var(--space-1);
 }
