@@ -59,7 +59,8 @@ import { rooms } from '../lib/network';
 import { localSettingsAdapter, loadProviderSettings } from '../lib/llmSettings';
 import { useAppSettings } from '../hooks/useAppSettings';
 import { requestNavigate } from "../lib/navigation";
-import { setPendingChatCharacterId } from "./ChatView";
+import { setPendingChatCharacterId, setPendingChatSessionId } from "./ChatView";
+import { getSession, listSessions } from "../lib/conversation";
 import { aiMessages } from '../i18n/ai';
 import characterMessages from "../i18n/characters.json";
 import importMessages from "../i18n/characterImport.json";
@@ -118,6 +119,19 @@ function markPublishPromptDismissed(characterId: string): void {
 
 const BACKUP_PROMPT_KEY_PREFIX = "tc-town:character-backup-prompt:";
 
+/** The most recently active conversation that has messages and still seats one of these characters. */
+async function findRecentConversation(characters: Character[]) {
+  for (const session of listSessions()) {
+    const character = session.participantIds
+      .map((id) => characters.find((c) => c.id === id))
+      .find((c): c is Character => c !== undefined);
+    if (!character) continue;
+    const conversation = await getSession(session.id);
+    if (conversation?.transcript.length) return { session, character };
+  }
+  return null;
+}
+
 export function CharactersView({ focusName = false }: { focusName?: boolean } = {}) {
   const { language } = useAppSettings();
   const firstRun = firstRunMessages[language];
@@ -126,6 +140,16 @@ export function CharactersView({ focusName = false }: { focusName?: boolean } = 
   const t = aiMessages(language);
   const [characters, setCharacters] = useState<Character[]>(() => listCharacters());
   const [selectedId, setSelectedId] = useState<string | null>(() => listCharacters()[0]?.id ?? null);
+  const [recentConversation, setRecentConversation] =
+    useState<Awaited<ReturnType<typeof findRecentConversation>>>(null);
+  useEffect(() => {
+    let active = true;
+    setRecentConversation(null);
+    void findRecentConversation(characters).then((recent) => {
+      if (active) setRecentConversation(recent);
+    });
+    return () => { active = false; };
+  }, [characters]);
   const [failedAvatar, setFailedAvatar] = useState<Character["avatar"]>(null);
   const [draft, setDraft] = useState<Character | null>(null);
   const [newName, setNewName] = useState("");
@@ -680,6 +704,28 @@ export function CharactersView({ focusName = false }: { focusName?: boolean } = 
         />
         {importStatus && <p class="cv-status">{importStatus}</p>}
         {characters.length > 0 && importAlert}
+
+        {recentConversation && (
+          <div class="cv-continue">
+            <button
+              type="button"
+              class="cv-continue-btn"
+              onClick={() => {
+                setPendingChatSessionId(recentConversation.session.id);
+                requestNavigate("chat");
+              }}
+            >
+              <CharacterAvatar decorative character={recentConversation.character} size={32} />
+              <span class="cv-list-meta">
+                <span class="cv-list-name">
+                  {messages.continueConversation.replace("{name}", recentConversation.character.sheet.name || "無名")}
+                </span>
+                <span class="cv-list-summary">{recentConversation.session.title}</span>
+              </span>
+              <MessageCircle size={16} aria-hidden="true" />
+            </button>
+          </div>
+        )}
 
         <div class="cv-list">
           {characters.map((c) => (

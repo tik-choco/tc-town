@@ -51,6 +51,29 @@
   color: var(--danger);
 }
 
+.cv-continue {
+  padding: var(--space-3) var(--space-3) 0;
+}
+
+.cv-continue-btn {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-lg);
+  background: transparent;
+  cursor: pointer;
+  text-align: left;
+  font: inherit;
+  color: var(--text);
+}
+
+.cv-continue-btn .cv-list-meta {
+  flex: 1;
+}
+
 .cv-list {
   flex: 1;
   min-height: 0;

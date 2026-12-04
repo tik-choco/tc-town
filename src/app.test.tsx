@@ -5,13 +5,21 @@ import { App } from './app'
 import { AppSettingsProvider } from './hooks/useAppSettings'
 import { saveAppSettings } from './lib/appSettings'
 import { markOnboardingDone } from './lib/onboarding'
+import { createCharacter } from './lib/characterStorage'
+import { storage_kv_get } from './lib/mistClient'
 import catalogMessages from './i18n/catalog.json'
+import characterMessages from './i18n/characters.json'
 import firstRunMessages from './i18n/firstRun.json'
 import navigationMessages from './i18n/navigation.json'
 
 vi.mock(import('@tik-choco/mistai/preact'), async importOriginal => ({
   ...await importOriginal(),
   useRoomProviders: () => ({}),
+}))
+vi.mock(import('./lib/mistClient'), async importOriginal => ({
+  ...await importOriginal(),
+  getNode: vi.fn(),
+  storage_kv_get: vi.fn(),
 }))
 vi.mock('./views/CatalogView', () => ({ CatalogView: () => null }))
 
@@ -89,4 +97,38 @@ it('keeps the name and omits confirmation when character storage fails', () => {
   expect(screen.queryByText(firstRunMessages.en.characterSaved)).toBeNull()
   expect(input.value).toBe('Minato')
   expect(localStorage.getItem('tc-town:characters')).toBeNull()
+})
+
+it.each(['ja', 'en', 'zh-CN'] as const)('continues the most recent conversation from Characters in %s', async language => {
+  saveAppSettings({ language, theme: 'light' })
+  markOnboardingDone()
+  const older = createCharacter('Aoi')
+  const recent = createCharacter('Minato')
+  const message = (sessionId: string, text: string, timestamp: number) =>
+    ({ id: `${sessionId}-1`, speakerId: 'user', text, timestamp })
+  const transcripts = new Map([
+    ['tc-town:conversation:s-old', [message('s-old', 'Hello Aoi', 2)]],
+    ['tc-town:conversation:s-recent', [message('s-recent', 'See you tomorrow', 4)]],
+  ])
+  vi.mocked(storage_kv_get).mockImplementation(async key =>
+    new TextEncoder().encode(JSON.stringify(transcripts.get(key) ?? [])),
+  )
+  localStorage.setItem('tc-town:conversations', JSON.stringify([
+    { id: 's-old', title: 'Old chat', participantIds: [older.id], createdAt: 1, updatedAt: 2 },
+    { id: 's-recent', title: 'Recent chat', participantIds: [recent.id], createdAt: 3, updatedAt: 4 },
+    { id: 's-empty', title: 'Empty chat', participantIds: [older.id], createdAt: 1, updatedAt: 5 },
+  ]))
+  render(<AppSettingsProvider><App /></AppSettingsProvider>)
+
+  const continueLabel = (name: string) => characterMessages[language].continueConversation.replace('{name}', name)
+  const resume = await screen.findByRole('button', { name: new RegExp(continueLabel('Minato')) })
+  expect(screen.queryByRole('button', { name: new RegExp(continueLabel('Aoi')) })).toBeNull()
+  const listItem = screen.getAllByRole('button', { name: /Minato/ }).find(button => button !== resume)!
+  expect(resume.compareDocumentPosition(listItem) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+
+  fireEvent.click(resume)
+  const navigation = within(screen.getByRole('navigation'))
+  expect(navigation.getByRole('button', { current: 'page' }).getAttribute('aria-label')).toBe(navigationMessages[language].chat)
+  expect(await screen.findByText('See you tomorrow')).toBeTruthy()
+  expect(screen.queryByText('Hello Aoi')).toBeNull()
 })

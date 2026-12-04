@@ -17,6 +17,7 @@ vi.mock("../lib/characterStorage", () => ({ listCharacters: () => [] }));
 vi.mock("../lib/worlds", () => ({ listWorlds: () => [], worldsLoadFailed: () => false }));
 vi.mock("../lib/network", () => ({ rooms: {} }));
 vi.mock("../lib/catalog", () => ({}));
+vi.mock("../lib/conversation", () => ({ listSessions: () => [] }));
 vi.mock("./ChatView", () => ({ setPendingChatCharacterId: vi.fn() }));
 vi.mock("@tik-choco/mistai/preact", () => ({ useLlmConfig: () => ({ config: {} }) }));
 vi.mock("@tik-choco/mistai/llm-config", { spy: true });

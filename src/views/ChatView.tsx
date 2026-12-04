@@ -59,6 +59,23 @@ export function setPendingChatCharacterId(id: string | null): void {
   pendingChatCharacterId = id;
 }
 
+// Same one-shot handoff, but for reopening an existing session (the
+// Characters view's "continue conversation" entry). Read once, as the initial
+// selection, so the requested session loads first instead of whichever
+// session happens to be most recent.
+let pendingChatSessionId: string | null = null;
+
+export function setPendingChatSessionId(id: string | null): void {
+  pendingChatSessionId = id;
+}
+
+function takeInitialSessionId(sessions: ConversationSessionMeta[]): string | null {
+  const requested = pendingChatSessionId;
+  pendingChatSessionId = null;
+  if (requested && sessions.some((s) => s.id === requested)) return requested;
+  return sessions[0]?.id ?? null;
+}
+
 // Deterministic accent color per speaker so each character reads consistently
 // across the transcript. The user gets the brand accent.
 const SPEAKER_HUES = [212, 152, 22, 280, 340, 48, 190, 110];
@@ -87,7 +104,7 @@ export function ChatView() {
   const { language } = loadAppSettings();
   const messages = aiMessages(language);
   const [sessions, setSessions] = useState<ConversationSessionMeta[]>(() => listSessions());
-  const [activeId, setActiveId] = useState<string | null>(() => listSessions()[0]?.id ?? null);
+  const [activeId, setActiveId] = useState<string | null>(() => takeInitialSessionId(listSessions()));
   const [characters, setCharacters] = useState<Character[]>(() => listCharacters());
 
   const refreshSessions = () => setSessions(listSessions());
