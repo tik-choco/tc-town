@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { AppSettingsProvider } from "../hooks/useAppSettings";
 import catalogMessages from "../i18n/catalog.json";
 import { LANGUAGES, loadAppSettings, type Language } from "../lib/appSettings";
-import { connectCatalog, disconnectCatalog, fetchAndImportCatalogCid, parseCatalogShareInput } from "../lib/catalog";
+import { connectCatalog, disconnectCatalog, fetchAndImportCatalogCid, parseCatalogShareInput, shareLinkForCid } from "../lib/catalog";
 import { subscribeNavigationRequests } from "../lib/navigation";
 import { CatalogView, setPendingCatalogShareCid } from "./CatalogView";
 
@@ -109,11 +109,12 @@ it("announces share import results and keeps the chat button outside the live re
   const panel = within(details);
   const status = panel.getByRole("status");
   fireEvent.input(panel.getByPlaceholderText(messages.shareLinkPlaceholder), {
-    target: { value: "bafy123abc" },
+    target: { value: shareLinkForCid("bafy123abc") },
   });
   const importButton = panel.getByRole("button", { name: messages.importCharacter });
   fireEvent.click(importButton);
 
+  expect(fetchAndImportCatalogCid).toHaveBeenCalledWith("bafy123abc");
   expect(await panel.findByText(messages.importSuccess.replace("{name}", "Test character"))).toBe(status);
   expect(panel.getByRole("button", { name: messages.startChat })).toBeTruthy();
   expect(within(status).queryByRole("button")).toBeNull();
@@ -125,6 +126,16 @@ it("announces share import results and keeps the chat button outside the live re
 
 describe.each(LANGUAGES)("CatalogView (%s)", (language) => {
   const messages = catalogMessages[language];
+
+  it("describes the input with a generated share-link example", async () => {
+    vi.mocked(connectCatalog).mockResolvedValue(undefined);
+    renderView(language);
+    await screen.findByText(messages.empty);
+    const input = screen.getByPlaceholderText(messages.shareLinkPlaceholder);
+    const hint = document.getElementById(input.getAttribute("aria-describedby")!);
+
+    expect(hint?.textContent).toBe(messages.shareLinkHint.replace("{example}", shareLinkForCid("bafyexample")));
+  });
 
   it("shows an offline notice in both panels and retries a pending join", async () => {
     vi.useFakeTimers();

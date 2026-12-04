@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "preact/hooks";
 import {
   Trees,
   User,
@@ -20,6 +20,7 @@ import {
   setCatalogProfile,
   subscribeCatalogProfile,
   parseCatalogShareInput,
+  shareLinkForCid,
   shortenPeerId,
   type CatalogEntry,
 } from "../lib/catalog";
@@ -61,6 +62,7 @@ function formatDate(ms: number): string {
 
 type ConnectStatus = "connecting" | "connected" | "error" | "offline";
 const CONNECT_TIMEOUT_MS = 15_000;
+const EXAMPLE_SHARE_CID = "bafyexample";
 
 interface EntryMessage {
   entryId: string;
@@ -105,6 +107,7 @@ export function CatalogView({ openSample, onSampleOpened }: {
   const [busyEntryId, setBusyEntryId] = useState<string | null>(null);
   const [entryMessage, setEntryMessage] = useState<EntryMessage | null>(null);
 
+  const shareHintId = useId();
   const shareInputRef = useRef<HTMLInputElement>(null);
   const directoryHeadingRef = useRef<HTMLHeadingElement>(null);
   const [shareInput, setShareInput] = useState("");
@@ -535,13 +538,16 @@ export function CatalogView({ openSample, onSampleOpened }: {
           <ChevronDown size={16} class="cat-collapsible-chevron" />
         </summary>
         <div class="cat-collapsible-body">
-          <p class="cat-hint">{messages.shareLinkHint}</p>
+          <p class="cat-hint cat-share-hint" id={shareHintId}>
+            {messages.shareLinkHint.replace("{example}", shareLinkForCid(EXAMPLE_SHARE_CID))}
+          </p>
           <div class="cat-share-row">
             <input
               class="cat-input"
               type="text"
               ref={shareInputRef}
               aria-label={messages.shareLinkPlaceholder}
+              aria-describedby={shareHintId}
               placeholder={messages.shareLinkPlaceholder}
               value={shareInput}
               onInput={(e) => setShareInput(inputValue(e))}
