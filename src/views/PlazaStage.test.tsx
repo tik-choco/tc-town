@@ -9,6 +9,7 @@ import { PlazaStage } from "./PlazaStage";
 
 vi.mock("preact/hooks", () => ({
   useEffect: () => {},
+  useId: () => "plaza-shuffle-hint",
   useRef: (current: unknown) => ({ current }),
   useState: vi.fn((initial: unknown) => [initial, vi.fn()]),
 }));

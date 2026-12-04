@@ -12,6 +12,7 @@ import { createCharacter, listCharacters } from "../lib/characterStorage";
 import { getSession, listSessions } from "../lib/conversation";
 import { requestOnboarding } from "../lib/onboarding";
 import { requestChatCompletion } from "../lib/llm";
+import * as plaza from "../lib/plaza";
 
 vi.mock("../lib/catalog", async (importOriginal) => ({
   ...await importOriginal<typeof import("../lib/catalog")>(),
@@ -158,6 +159,13 @@ it.each([
   expect(listCharacters()).toEqual([]);
   saveAppSettings({ language, theme: "light" });
   vi.mocked(connectCatalog).mockResolvedValue(undefined);
+  const actor: plaza.PlazaActor = {
+    key: "first", name: "First visitor", summary: "", personaPrompt: "",
+    origin: "hiroba", avatar: null,
+  };
+  vi.spyOn(plaza, "preparePlazaActors")
+    .mockResolvedValueOnce([actor])
+    .mockResolvedValueOnce([{ ...actor, key: "second", name: "Second visitor" }]);
 
   render(<AppSettingsProvider><App /></AppSettingsProvider>);
   fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: firstRunMessages[language].close }));
@@ -170,7 +178,14 @@ it.each([
   expect(main.queryByText(aiMessages(language).plazaNeedsCharacters)).toBeNull();
   expect(main.queryByText(aiMessages(language).plazaNeedsModel)).toBeNull();
   expect(main.getByRole("heading", { level: 3, name: directory })).toBeTruthy();
-  expect(main.getByRole("button", { name: swap }).getAttribute("title")).toBe(swap);
+  await main.findByRole("button", { name: "First visitor" });
+  fireEvent.click(main.getByRole("button", {
+    name: swap,
+    exact: true,
+    description: messages[language].shuffleMembersHint,
+  }));
+  expect(await main.findByRole("button", { name: "Second visitor" })).toBeTruthy();
+  expect(main.queryByRole("button", { name: "First visitor" })).toBeNull();
   expect(main.getByText(importLabel).closest("summary")).toBeTruthy();
   expect(main.getByText(profile).closest("summary")).toBeTruthy();
   expect(main.getByRole("button", { name: messages[language].sampleAction })).toBeTruthy();

@@ -1,6 +1,6 @@
 import { ImportStatus } from "./ImportStatus";
 import type { ComponentChildren } from "preact";
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useId, useRef, useState } from "preact/hooks";
 import {
   User,
   Trees,
@@ -61,6 +61,7 @@ interface PlazaLogEntry {
 }
 
 export function PlazaStage({ characterCount, children }: { characterCount: number; children?: ComponentChildren }) {
+  const shuffleHintId = useId();
   const [actors, setActors] = useState<PlazaActor[]>([]);
   const [loadingActors, setLoadingActors] = useState(true);
   const [phase, setPhase] = useState<PlazaTalkPhase>("idle");
@@ -258,12 +259,14 @@ export function PlazaStage({ characterCount, children }: { characterCount: numbe
             type="button"
             disabled={loadingActors}
             title={catalog.shuffleMembers}
+            aria-describedby={shuffleHintId}
             onClick={handleShuffle}
           >
             <Shuffle size={14} />
             {catalog.shuffleMembers}
           </button>
         </div>
+        <p id={shuffleHintId} class="cat-hint cat-plaza-shuffle-hint">{catalog.shuffleMembersHint}</p>
       </div>
 
       {children}

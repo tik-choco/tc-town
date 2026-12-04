@@ -34,6 +34,11 @@
   text-align: right;
 }
 
+.cat-plaza-shuffle-hint {
+  flex-basis: 100%;
+  min-width: 0;
+}
+
 /* Ambient turn-progress: a row of small dots rather than a developer-y
    "3/8" counter — filled in left-to-right as lines land, unfilled ones stay
    a faint outline. Kept deliberately understated (small, muted) so it reads
