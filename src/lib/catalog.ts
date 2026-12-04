@@ -508,9 +508,9 @@ export function parseCatalogShareInput(input: string): string | null {
     if (!rest) return null;
     try {
       const decoded = decodeURIComponent(rest);
-      return decoded || null;
+      return decoded && !/\s/.test(decoded) ? decoded : null;
     } catch {
-      return rest || null;
+      return null;
     }
   }
 

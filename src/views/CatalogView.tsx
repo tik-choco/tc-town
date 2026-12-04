@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import {
   Trees,
   User,
@@ -39,7 +39,8 @@ import "../styles/catalog.css";
 // consumes it once on mount to pre-fill + auto-run the share-link import.
 // Plain module-level state rather than a prop so app.tsx's changes stay
 // minimal (no need to thread the cid through the NAV/view-switch plumbing).
-let pendingShareCid: string | null = null;
+// null represents a malformed link, undefined means there is no pending link.
+let pendingShareCid: string | null | undefined;
 
 export function setPendingCatalogShareCid(cid: string | null): void {
   pendingShareCid = cid;
@@ -104,6 +105,8 @@ export function CatalogView({ openSample, onSampleOpened }: {
   const [busyEntryId, setBusyEntryId] = useState<string | null>(null);
   const [entryMessage, setEntryMessage] = useState<EntryMessage | null>(null);
 
+  const shareInputRef = useRef<HTMLInputElement>(null);
+  const directoryHeadingRef = useRef<HTMLHeadingElement>(null);
   const [shareInput, setShareInput] = useState("");
   const [shareBusy, setShareBusy] = useState(false);
   const [shareMessage, setShareMessage] = useState<{
@@ -228,14 +231,25 @@ export function CatalogView({ openSample, onSampleOpened }: {
   // here too — otherwise a deep-link visitor would land on a page whose
   // relevant panel is hidden.
   useEffect(() => {
-    if (!pendingShareCid) return;
+    if (pendingShareCid === undefined) return;
     const cid = pendingShareCid;
-    pendingShareCid = null;
-    setShareInput(cid);
+    pendingShareCid = undefined;
     setShareOpen(true);
+    if (cid === null) {
+      setShareMessage({ text: messages.invalidShareLink, error: true });
+      return;
+    }
+    setShareInput(cid);
     void runShareImport(cid);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useLayoutEffect(() => {
+    if (shareMessage?.error) {
+      shareInputRef.current?.focus();
+      shareInputRef.current?.select();
+    }
+  }, [shareMessage]);
 
   function scheduleProfileSave(next: string) {
     profileDirtyRef.current = true;
@@ -290,7 +304,7 @@ export function CatalogView({ openSample, onSampleOpened }: {
         characterId: result.characterId,
       });
     } catch {
-      setShareMessage({ text: messages.importError, error: true });
+      setShareMessage({ text: messages.shareImportError, error: true });
     } finally {
       setShareBusy(false);
     }
@@ -403,7 +417,7 @@ export function CatalogView({ openSample, onSampleOpened }: {
 
       <section class="cat-panel cat-directory" aria-busy={connectStatus === "connecting"}>
         <div class="cat-panel-head">
-          <h3>{messages.directory}</h3>
+          <h3 ref={directoryHeadingRef} tabIndex={-1}>{messages.directory}</h3>
         </div>
 
         {connectStatus === "offline" && offlineNotice}
@@ -526,6 +540,8 @@ export function CatalogView({ openSample, onSampleOpened }: {
             <input
               class="cat-input"
               type="text"
+              ref={shareInputRef}
+              aria-label={messages.shareLinkPlaceholder}
               placeholder={messages.shareLinkPlaceholder}
               value={shareInput}
               onInput={(e) => setShareInput(inputValue(e))}
@@ -544,6 +560,15 @@ export function CatalogView({ openSample, onSampleOpened }: {
             </button>
           </div>
           <ImportStatus message={shareMessage}>
+            {shareMessage?.error && (
+              <button
+                class="cat-btn cat-btn-tonal"
+                type="button"
+                onClick={() => directoryHeadingRef.current?.focus()}
+              >
+                {messages.browseCommunity}
+              </button>
+            )}
             {!shareMessage?.error && shareMessage?.characterId && (
               <button
                 class="cat-btn cat-btn-tonal cat-chat-cta"

@@ -4,16 +4,16 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { AppSettingsProvider } from "../hooks/useAppSettings";
 import catalogMessages from "../i18n/catalog.json";
 import { LANGUAGES, loadAppSettings, type Language } from "../lib/appSettings";
-import { connectCatalog, disconnectCatalog, fetchAndImportCatalogCid } from "../lib/catalog";
+import { connectCatalog, disconnectCatalog, fetchAndImportCatalogCid, parseCatalogShareInput } from "../lib/catalog";
 import { subscribeNavigationRequests } from "../lib/navigation";
-import { CatalogView } from "./CatalogView";
+import { CatalogView, setPendingCatalogShareCid } from "./CatalogView";
 
 vi.mock("../lib/appSettings", { spy: true });
-vi.mock("../lib/catalog", () => ({
+vi.mock(import("../lib/catalog"), async (importOriginal) => ({
+  ...await importOriginal(),
   connectCatalog: vi.fn(),
   disconnectCatalog: vi.fn(),
   fetchAndImportCatalogCid: vi.fn(),
-  parseCatalogShareInput: (value: string) => value.startsWith("bafy") ? value : null,
   listCatalogEntries: () => [],
   subscribeCatalogDirectory: () => () => {},
   getCatalogProfile: () => ({ displayName: "" }),
@@ -60,6 +60,40 @@ it.each([
   expect(screen.getByPlaceholderText(catalogMessages[language].profilePlaceholder)).toBeTruthy();
 });
 
+it.each([
+  ["en", "#catalog="],
+  ["zh-CN", "#catalog=garbage%20text"],
+  ["ja", "#catalog=%E0%A4"],
+] as const)("offers recovery in %s for a malformed share hash", async (language, hash) => {
+  const messages = catalogMessages[language];
+  vi.mocked(connectCatalog).mockResolvedValue(undefined);
+  setPendingCatalogShareCid(parseCatalogShareInput(hash));
+  renderView(language);
+
+  expect((await screen.findByRole("alert")).textContent).toBe(messages.invalidShareLink);
+  const input = screen.getByRole("textbox", { name: messages.shareLinkPlaceholder });
+  expect(document.activeElement).toBe(input);
+  expect(fetchAndImportCatalogCid).not.toHaveBeenCalled();
+
+  fireEvent.click(screen.getByRole("button", { name: messages.browseCommunity }));
+  expect(document.activeElement).toBe(screen.getByRole("heading", { name: messages.directory }));
+});
+
+it("opens share recovery when a deep-link import fails", async () => {
+  const messages = catalogMessages.en;
+  vi.mocked(connectCatalog).mockResolvedValue(undefined);
+  vi.mocked(fetchAndImportCatalogCid).mockRejectedValueOnce(new Error("Import failed"));
+  setPendingCatalogShareCid(parseCatalogShareInput("#catalog=bafy123abc"));
+  renderView("en");
+
+  expect((await screen.findByRole("alert")).textContent).toBe(messages.shareImportError);
+  const input = screen.getByRole<HTMLInputElement>("textbox", { name: messages.shareLinkPlaceholder });
+  expect(document.activeElement).toBe(input);
+  expect(input.value).toBe("bafy123abc");
+  expect(fetchAndImportCatalogCid).toHaveBeenCalledWith("bafy123abc");
+  expect(screen.getByRole("button", { name: messages.browseCommunity })).toBeTruthy();
+});
+
 it("announces share import results and keeps the chat button outside the live region", async () => {
   const messages = catalogMessages.en;
   vi.mocked(connectCatalog).mockResolvedValue(undefined);
@@ -85,7 +119,8 @@ it("announces share import results and keeps the chat button outside the live re
   expect(within(status).queryByRole("button")).toBeNull();
 
   fireEvent.click(importButton);
-  expect((await panel.findByRole("alert")).textContent).toBe(messages.importError);
+  expect((await panel.findByRole("alert")).textContent).toBe(messages.shareImportError);
+  expect(document.activeElement).toBe(panel.getByRole("textbox", { name: messages.shareLinkPlaceholder }));
 });
 
 describe.each(LANGUAGES)("CatalogView (%s)", (language) => {

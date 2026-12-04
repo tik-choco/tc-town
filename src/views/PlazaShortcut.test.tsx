@@ -252,7 +252,7 @@ it("keeps a catalog share link recoverable until import succeeds", async () => {
   await waitFor(() => expect(importCatalog).toHaveBeenCalledExactlyOnceWith("local-share"));
   expect(location.hash).toBe("#catalog=local-share");
   await act(() => rejectImport(new Error("offline")));
-  expect(await screen.findByText(messages.ja.importError)).toBeTruthy();
+  expect(await screen.findByText(messages.ja.shareImportError)).toBeTruthy();
   expect(location.hash).toBe("#catalog=local-share");
   expect(importCatalog).toHaveBeenCalledTimes(1);
 

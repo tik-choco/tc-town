@@ -28,6 +28,10 @@ const NAV: Array<{ id: AppView; icon: typeof Users }> = [
   { id: 'settings', icon: Settings },
 ]
 
+function isCatalogShareLink() {
+  return location.hash.startsWith("#catalog=")
+}
+
 // A `#catalog=<cid>` share link (see lib/catalog.ts's shareLinkForCid) should
 // land the user straight in the catalog (ひろば) view with the import
 // pre-filled and running, rather than requiring them to navigate there and
@@ -41,9 +45,8 @@ const NAV: Array<{ id: AppView; icon: typeof Users }> = [
 // with zero characters lands on ひろば so they see what's possible before
 // building their own, (3) everyone else lands on their character list.
 function resolveInitialView(): AppView {
-  const cid = parseCatalogShareInput(location.hash)
-  if (cid) {
-    setPendingCatalogShareCid(cid)
+  if (isCatalogShareLink()) {
+    setPendingCatalogShareCid(parseCatalogShareInput(location.hash))
     return 'catalog'
   }
   if (hasPendingVaultLink()) return 'settings'
@@ -76,7 +79,7 @@ export function App() {
   // First-run wizard: shown once on a fresh install, and re-openable from the
   // settings screen. Closing it (any path) marks onboarding done.
   const [onboarding, setOnboarding] = useState<{ trigger?: HTMLElement } | null>(() =>
-    shouldShowOnboarding() ? {} : null,
+    !isCatalogShareLink() && shouldShowOnboarding() ? {} : null,
   )
   useEffect(() => subscribeOnboardingRequests((trigger) => setOnboarding({ trigger })), [])
 

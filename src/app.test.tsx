@@ -2,6 +2,7 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/preact'
 import { afterEach, expect, it, vi } from 'vitest'
 import { App } from './app'
+import { setPendingCatalogShareCid } from './views/CatalogView'
 import { AppSettingsProvider } from './hooks/useAppSettings'
 import { saveAppSettings } from './lib/appSettings'
 import { markOnboardingDone } from './lib/onboarding'
@@ -21,13 +22,24 @@ vi.mock(import('./lib/mistClient'), async importOriginal => ({
   getNode: vi.fn(),
   storage_kv_get: vi.fn(),
 }))
-vi.mock('./views/CatalogView', () => ({ CatalogView: () => null }))
+vi.mock('./views/CatalogView', () => ({ CatalogView: () => null, setPendingCatalogShareCid: vi.fn() }))
 
 afterEach(() => {
   cleanup()
+  history.replaceState(null, "", location.pathname)
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
   localStorage.clear()
+})
+
+it('opens the Plaza with an invalid share link even on the first visit', () => {
+  saveAppSettings({ language: 'en', theme: 'light' })
+  history.replaceState(null, '', '#catalog=')
+  render(<AppSettingsProvider><App /></AppSettingsProvider>)
+
+  expect(setPendingCatalogShareCid).toHaveBeenCalledWith(null)
+  expect(screen.getByRole('button', { name: 'Plaza', current: 'page' })).toBeTruthy()
+  expect(screen.queryByRole('dialog')).toBeNull()
 })
 
 it.each([
@@ -72,6 +84,7 @@ it.each(['ja', 'en', 'zh-CN'] as const)('confirms the first save and returns to 
   expect(confirmation).toContain(characters)
 
   cleanup()
+  history.replaceState(null, "", location.pathname)
   render(<AppSettingsProvider><App /></AppSettingsProvider>)
   expect(within(screen.getByRole('navigation')).getByRole('button', { current: 'page', name: characters })).toBeTruthy()
   expect(screen.getByRole('button', { name: /Minato/ })).toBeTruthy()
