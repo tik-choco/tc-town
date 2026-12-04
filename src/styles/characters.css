@@ -908,11 +908,8 @@
   color: var(--text-subtle);
 }
 
-/* --- Publish suggestion banner ------------------------------------------------ */
-/* Calm, low-key nudge shown above the share section once a character has a
-   name + persona and isn't published yet (see showPublishPrompt). No modal,
-   no animation — just a tonal surface consistent with cv-share-section. */
-.cv-publish-banner {
+/* --- Editor notices ------------------------------------------------------- */
+.cv-notice {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -924,19 +921,17 @@
   border-radius: var(--radius-lg);
 }
 
-.cv-publish-banner-text {
+.cv-notice-text {
   margin: 0;
   font-size: 0.85rem;
   color: var(--text-h);
 }
 
-.cv-publish-banner-actions {
+.cv-notice-actions {
   display: flex;
   align-items: center;
   gap: var(--space-3);
   flex: none;
-  /* Wrap the accent button + "あとで" link rather than overflowing when the
-     banner text above has already claimed most of a narrow row's width. */
   flex-wrap: wrap;
 }
 

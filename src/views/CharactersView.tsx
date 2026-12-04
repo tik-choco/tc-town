@@ -116,10 +116,13 @@ function markPublishPromptDismissed(characterId: string): void {
   localStorage.setItem(PUBLISH_PROMPT_DISMISSED_KEY, JSON.stringify(dismissed));
 }
 
+const BACKUP_PROMPT_KEY_PREFIX = "tc-town:character-backup-prompt:";
+
 export function CharactersView({ focusName = false }: { focusName?: boolean } = {}) {
   const { language } = useAppSettings();
   const firstRun = firstRunMessages[language];
   const imports = importMessages[language];
+  const messages = characterMessages[language];
   const t = aiMessages(language);
   const [characters, setCharacters] = useState<Character[]>(() => listCharacters());
   const [selectedId, setSelectedId] = useState<string | null>(() => listCharacters()[0]?.id ?? null);
@@ -146,6 +149,7 @@ export function CharactersView({ focusName = false }: { focusName?: boolean } = 
   const [improvingField, setImprovingField] = useState<SheetFieldDef["key"] | null>(null);
   const [improveError, setImproveError] = useState<string | null>(null);
 
+  const [handledBackupIds, setHandledBackupIds] = useState<string[]>([]);
   const [exportBusy, setExportBusy] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
   const [importBusy, setImportBusy] = useState(false);
@@ -427,6 +431,15 @@ export function CharactersView({ focusName = false }: { focusName?: boolean } = 
     }
   }
 
+  function hideBackupPrompt(characterId: string) {
+    setHandledBackupIds((ids) => ids.includes(characterId) ? ids : [...ids, characterId]);
+    try {
+      localStorage.setItem(BACKUP_PROMPT_KEY_PREFIX + characterId, "1");
+    } catch {
+      // Keep the notice hidden in this view if storage is full.
+    }
+  }
+
   async function handleExportCharacter() {
     if (!draft) return;
     setExportBusy(true);
@@ -434,6 +447,7 @@ export function CharactersView({ focusName = false }: { focusName?: boolean } = 
     try {
       const file = await buildCharacterExportFile(draft);
       downloadCharacterExport(file);
+      hideBackupPrompt(draft.id);
     } catch (error) {
       setExportError(`エクスポートに失敗しました: ${error instanceof Error ? error.message : String(error)}`);
     } finally {
@@ -607,6 +621,9 @@ export function CharactersView({ focusName = false }: { focusName?: boolean } = 
     !publishState &&
     !publishPromptDismissed;
 
+  const showBackupPrompt = draft && characters.some((character) => character.id === draft.id) &&
+    !handledBackupIds.includes(draft.id) && !localStorage.getItem(BACKUP_PROMPT_KEY_PREFIX + draft.id);
+
   const importButton = (
     <button
       class="cv-btn"
@@ -728,7 +745,7 @@ export function CharactersView({ focusName = false }: { focusName?: boolean } = 
                     }}
                   >
                     <MessageCircle size={16} aria-hidden="true" />
-                    {characterMessages[language].talk}
+                    {messages.talk}
                   </button>
                   <span class="cv-autosave-hint">変更は自動保存されます</span>
                   <button
@@ -764,10 +781,26 @@ export function CharactersView({ focusName = false }: { focusName?: boolean } = 
               {autoFillError && <p class="cv-status cv-status-error">お任せ作成に失敗しました: {autoFillError}</p>}
               {improveError && <p class="cv-status cv-status-error">項目の改善に失敗しました: {improveError}</p>}
 
+              {showBackupPrompt && (
+                <div class="cv-notice">
+                  <p class="cv-notice-text">{messages.backupNotice}</p>
+                  <div class="cv-notice-actions">
+                    <button class="cv-btn cv-btn-tonal" type="button" disabled={exportBusy}
+                      onClick={() => void handleExportCharacter()}>
+                      <Download size={16} aria-hidden="true" />
+                      {messages.exportBackup}
+                    </button>
+                    <button class="cv-link-btn" type="button" onClick={() => hideBackupPrompt(draft.id)}>
+                      {messages.dismissBackup}
+                    </button>
+                  </div>
+                </div>
+              )}
+
               {showPublishPrompt && (
-                <div class="cv-publish-banner">
-                  <p class="cv-publish-banner-text">キャラができたら、ひろばに公開してみませんか？</p>
-                  <div class="cv-publish-banner-actions">
+                <div class="cv-notice">
+                  <p class="cv-notice-text">キャラができたら、ひろばに公開してみませんか？</p>
+                  <div class="cv-notice-actions">
                     <button
                       class="cv-btn cv-btn-accent"
                       type="button"

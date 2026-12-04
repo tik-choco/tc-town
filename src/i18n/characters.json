@@ -1,6 +1,26 @@
 {
-  "ja": { "talk": "会話する" },
-  "en": { "talk": "Talk" },
-  "zh-CN": { "talk": "开始对话" },
-  "zh-TW": { "talk": "開始對話" }
+  "ja": {
+    "talk": "会話する",
+    "backupNotice": "このキャラクターはこの端末に保存されています。ブラウザーのデータを消去したり、端末を変更したりする前に、JSONでバックアップしておきましょう。",
+    "exportBackup": "JSONバックアップを保存",
+    "dismissBackup": "リマインダーを閉じる"
+  },
+  "en": {
+    "talk": "Talk",
+    "backupNotice": "This character is saved on this device. Export a JSON backup before clearing browser data or switching devices.",
+    "exportBackup": "Export JSON backup",
+    "dismissBackup": "Dismiss reminder"
+  },
+  "zh-CN": {
+    "talk": "开始对话",
+    "backupNotice": "此角色保存在此设备上。清除浏览器数据或更换设备前，请导出 JSON 备份。",
+    "exportBackup": "导出 JSON 备份",
+    "dismissBackup": "关闭提醒"
+  },
+  "zh-TW": {
+    "talk": "開始對話",
+    "backupNotice": "此角色儲存在這部裝置上。清除瀏覽器資料或更換裝置前，請匯出 JSON 備份。",
+    "exportBackup": "匯出 JSON 備份",
+    "dismissBackup": "關閉提醒"
+  }
 }
