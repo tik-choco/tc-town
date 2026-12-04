@@ -1,22 +1,42 @@
 // @vitest-environment happy-dom
-import { cleanup, fireEvent, render, screen } from '@testing-library/preact'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact'
 import { useState } from 'preact/hooks'
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { emptyCharacterSheet, type Avatar, type Character } from '../types'
 import { CharacterAvatar } from './CharacterAvatar'
 import { AvatarPicker } from './AvatarPicker'
 
-vi.mock('../vrm/library', () => ({
-  listVrmModels: async () => [
+const library = vi.hoisted(() => {
+  const defaultModels = () => [
     { id: 'first', name: 'Aoi', checksum: 'first', size: 1024 },
     { id: 'second', name: 'Hana', checksum: 'second', size: 2048 },
-  ],
+  ]
+  const state = { models: defaultModels() }
+  return {
+    state,
+    defaultModels,
+    listVrmModels: vi.fn(async () => state.models.map((model) => ({ ...model }))),
+  }
+})
+
+vi.mock('../vrm/library', () => ({
+  VRM_LIBRARY_EVENT_KEY: 'tc-town:vrm-library-event-v1',
+  listVrmModels: library.listVrmModels,
+  importVrmFile: vi.fn(),
+  deleteVrmModel: vi.fn(),
 }))
 
 vi.mock('../lib/idbBlobStore', () => ({
   getBlob: async () => new Blob(['avatar'], { type: 'image/png' }),
+  putBlob: vi.fn(async () => {}),
+  deleteBlob: vi.fn(async () => {}),
   subscribeBlob: () => () => {},
 }))
+
+beforeEach(() => {
+  library.state.models = library.defaultModels()
+  library.listVrmModels.mockClear()
+})
 
 vi.mock('../vrm/loader', () => ({
   loadVrmForAvatar: async () => { throw new Error('Preview could not load') },
@@ -47,6 +67,45 @@ it('selects a named model with keyboard activation and updates the pressed state
 
   expect(screen.getByRole('button', { name: 'Hana', pressed: true })).toBe(option)
   expect(previous.getAttribute('aria-pressed')).toBe('false')
+})
+
+it('loads the VRM library immediately when the current avatar is a VRM', async () => {
+  render(<AvatarPicker language="en" avatar={{ kind: 'vrm', blobKey: 'first', checksum: 'first', fileName: 'Aoi' }} onChange={vi.fn()} />)
+  expect(await screen.findByRole('button', { name: 'Aoi', pressed: true })).toBeTruthy()
+  expect(library.listVrmModels).toHaveBeenCalledTimes(1)
+})
+
+it('reads the VRM library only once the VRM tab is opened', async () => {
+  const onChange = vi.fn()
+  const { container } = render(<AvatarPicker language="en" avatar={null} onChange={onChange} />)
+
+  // Uploading an image on the default tab does not touch the library.
+  const input = container.querySelector<HTMLInputElement>('input[type="file"]')!
+  expect(input.accept).toBe('image/*')
+  fireEvent.change(input, { target: { files: [new File(['png'], 'me.png', { type: 'image/png' })] } })
+  await waitFor(() => expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ kind: 'image', mime: 'image/png' })))
+  window.dispatchEvent(new Event('tc-town:vrm-models-changed'))
+  expect(library.listVrmModels).not.toHaveBeenCalled()
+
+  // Opening the VRM tab shows saved models and follows library changes.
+  fireEvent.click(screen.getByRole('button', { name: 'VRMモデル' }))
+  expect(await screen.findByRole('button', { name: 'Hana' })).toBeTruthy()
+  library.state.models = [...library.state.models, { id: 'third', name: 'Mio', checksum: 'third', size: 4096 }]
+  window.dispatchEvent(new Event('tc-town:vrm-models-changed'))
+  expect(await screen.findByRole('button', { name: 'Mio' })).toBeTruthy()
+
+  // While the image tab is open, changes are not read...
+  fireEvent.click(screen.getByRole('button', { name: '画像' }))
+  const readsBeforeLeaving = library.listVrmModels.mock.calls.length
+  library.state.models = library.state.models.filter((model) => model.id !== 'second')
+  window.dispatchEvent(new Event('tc-town:vrm-models-changed'))
+  expect(library.listVrmModels).toHaveBeenCalledTimes(readsBeforeLeaving)
+
+  // ...but reopening the VRM tab picks them up.
+  fireEvent.click(screen.getByRole('button', { name: 'VRMモデル' }))
+  await waitFor(() => expect(screen.queryByRole('button', { name: 'Hana' })).toBeNull())
+  expect(screen.getByRole('button', { name: 'Aoi' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Mio' })).toBeTruthy()
 })
 
 it('explains why a malformed VRM cannot be imported', async () => {

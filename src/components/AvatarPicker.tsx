@@ -25,7 +25,10 @@ export function AvatarPicker(props: { language: Language; avatar: Avatar | null;
       .catch(() => setError('vrmListFailed'))
   }
 
+  // The model list is only shown on the VRM tab, so only read and watch the
+  // library while it is open. Reopening the tab refreshes the list.
   useEffect(() => {
+    if (tab !== 'vrm') return
     refreshModels()
     const onStorage = (event: StorageEvent) => { if (event.key === VRM_LIBRARY_EVENT_KEY) refreshModels() }
     window.addEventListener('tc-town:vrm-models-changed', refreshModels)
@@ -34,7 +37,7 @@ export function AvatarPicker(props: { language: Language; avatar: Avatar | null;
       window.removeEventListener('tc-town:vrm-models-changed', refreshModels)
       window.removeEventListener('storage', onStorage)
     }
-  }, [])
+  }, [tab])
 
   const currentImageKey = props.avatar?.kind === 'image' ? props.avatar.blobKey : null
 
