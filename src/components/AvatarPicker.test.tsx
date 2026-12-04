@@ -108,6 +108,22 @@ it('reads the VRM library only once the VRM tab is opened', async () => {
   expect(screen.getByRole('button', { name: 'Mio' })).toBeTruthy()
 })
 
+it('shows import guidance for an empty VRM library and hides it once a model is available', async () => {
+  library.state.models = []
+  render(<AvatarPicker language="en" avatar={null} onChange={vi.fn()} />)
+
+  fireEvent.click(screen.getByRole('button', { name: 'VRMモデル' }))
+  const guidance = await screen.findByText(/VRM is a file format for 3D avatars/)
+  expect(guidance.textContent).toContain('Use Import VRM to add a .vrm file.')
+  expect(guidance.textContent).toContain('Models you import into TC VRM Viewer in the same browser also appear here.')
+  expect(screen.getByRole('button', { name: 'Import VRM' })).toBeTruthy()
+
+  library.state.models = library.defaultModels().slice(0, 1)
+  window.dispatchEvent(new Event('tc-town:vrm-models-changed'))
+  expect(await screen.findByRole('button', { name: 'Aoi' })).toBeTruthy()
+  expect(screen.queryByText(/VRM is a file format for 3D avatars/)).toBeNull()
+})
+
 it('explains why a malformed VRM cannot be imported', async () => {
   const onChange = vi.fn()
   const { container } = render(<AvatarPicker language="en" avatar={null} onChange={onChange} />)

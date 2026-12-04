@@ -13,7 +13,7 @@ import '../styles/avatar.css'
 export function AvatarPicker(props: { language: Language; avatar: Avatar | null; previewFailed?: boolean; onChange: (avatar: Avatar | null) => void }) {
   const imports = importMessages[props.language]
   const [tab, setTab] = useState<'image' | 'vrm'>(props.avatar?.kind === 'vrm' ? 'vrm' : 'image')
-  const [models, setModels] = useState<VrmModelInfo[]>([])
+  const [models, setModels] = useState<VrmModelInfo[] | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<keyof typeof imports | null>(null)
   const imageInputRef = useRef<HTMLInputElement>(null)
@@ -182,9 +182,10 @@ export function AvatarPicker(props: { language: Language; avatar: Avatar | null;
               if (file) void handleVrmFile(file)
             }}
           />
-          {models.length === 0 ? (
-            <p class="tc-avatar-picker__empty">保存済みのVRMモデルはありません。上のボタンから追加できます。</p>
-          ) : (
+          {models?.length === 0 && (
+            <p class="tc-avatar-picker__empty">{imports.vrmLibraryEmpty}</p>
+          )}
+          {models && models.length > 0 && (
             <ul class="tc-avatar-picker__list">
               {models.map((model) => {
                 const active = props.avatar?.kind === 'vrm' && props.avatar.checksum === model.checksum

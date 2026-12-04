@@ -7,6 +7,7 @@
     "invalidVrm": "有効なVRMモデルではありません。別の.vrmファイルを選んでください。",
     "vrmImportFailed": "VRMモデルを読み込めませんでした。ファイルが開けることを確認して、もう一度お試しください。",
     "importVrm": "VRMをインポート",
+    "vrmLibraryEmpty": "VRMは3Dアバターのファイル形式です。「VRMをインポート」から .vrm ファイルを追加できます。同じブラウザーでTC VRM Viewerにインポートしたモデルもここに表示されます。",
     "avatarPreviewFailed": "アバターを表示できませんでした。別の画像またはVRMモデルを選んでください。",
     "vrmListFailed": "VRMモデル一覧を読み込めませんでした。",
     "avatarImageSaveFailed": "画像の保存に失敗しました。"
@@ -19,6 +20,7 @@
     "invalidVrm": "This file is not a valid VRM model. Choose another .vrm file.",
     "vrmImportFailed": "Could not import the VRM model. Check that the file can be opened and try again.",
     "importVrm": "Import VRM",
+    "vrmLibraryEmpty": "VRM is a file format for 3D avatars. Use Import VRM to add a .vrm file. Models you import into TC VRM Viewer in the same browser also appear here.",
     "avatarPreviewFailed": "Could not display this avatar. Choose another image or VRM model.",
     "vrmListFailed": "Could not load saved VRM models.",
     "avatarImageSaveFailed": "Could not save the image."
@@ -31,6 +33,7 @@
     "invalidVrm": "此文件不是有效的 VRM 模型。请选择其他 .vrm 文件。",
     "vrmImportFailed": "无法导入 VRM 模型。请确认文件可以打开，然后重试。",
     "importVrm": "导入 VRM",
+    "vrmLibraryEmpty": "VRM 是一种 3D 虚拟形象文件格式。点击“导入 VRM”可添加 .vrm 文件。在同一浏览器中导入到 TC VRM Viewer 的模型也会显示在这里。",
     "avatarPreviewFailed": "无法显示此头像。请选择其他图片或 VRM 模型。",
     "vrmListFailed": "无法加载已保存的 VRM 模型。",
     "avatarImageSaveFailed": "无法保存图片。"
@@ -43,6 +46,7 @@
     "invalidVrm": "此檔案不是有效的 VRM 模型。請選擇其他 .vrm 檔案。",
     "vrmImportFailed": "無法匯入 VRM 模型。請確認檔案可以開啟，然後再試一次。",
     "importVrm": "匯入 VRM",
+    "vrmLibraryEmpty": "VRM 是一種 3D 虛擬角色檔案格式。選擇「匯入 VRM」即可新增 .vrm 檔案。在同一瀏覽器中匯入 TC VRM Viewer 的模型也會顯示在這裡。",
     "avatarPreviewFailed": "無法顯示此頭像。請選擇其他圖片或 VRM 模型。",
     "vrmListFailed": "無法載入已儲存的 VRM 模型。",
     "avatarImageSaveFailed": "無法儲存圖片。"
