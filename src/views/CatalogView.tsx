@@ -382,9 +382,10 @@ export function CatalogView({ openSample, onSampleOpened }: {
             {sampleReply && (sampleReply === "garden" ? messages.sampleGardenResponse : messages.sampleFountainResponse)}
           </div>
           {sampleReply && importedIds.size === 0 && (
-            <div>
+            <div class="cat-first-character">
+              <p class="cat-hint">{messages.sampleCreateHint}</p>
               <button class="cat-btn cat-btn-accent" type="button" onClick={requestCharacterCreation}>
-                {messages.createCharacter}
+                {messages.sampleCreateOwn}
               </button>
             </div>
           )}

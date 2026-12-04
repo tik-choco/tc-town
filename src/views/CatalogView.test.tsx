@@ -5,6 +5,7 @@ import { AppSettingsProvider } from "../hooks/useAppSettings";
 import catalogMessages from "../i18n/catalog.json";
 import { LANGUAGES, loadAppSettings, type Language } from "../lib/appSettings";
 import { connectCatalog, disconnectCatalog, fetchAndImportCatalogCid } from "../lib/catalog";
+import { subscribeNavigationRequests } from "../lib/navigation";
 import { CatalogView } from "./CatalogView";
 
 vi.mock("../lib/appSettings", { spy: true });
@@ -176,5 +177,23 @@ describe.each(LANGUAGES)("CatalogView (%s)", (language) => {
     expect(within(conversation).getByRole("button", { name: messages.sampleFountainReply })).toBeTruthy();
     expect(connectCatalog).toHaveBeenCalledTimes(1);
     expect(fetchRequest).not.toHaveBeenCalled();
+  });
+
+  it("invites the user to create their own character after a sample reply", async () => {
+    vi.mocked(connectCatalog).mockRejectedValue(new Error("Transport unavailable"));
+    const navigation = vi.fn();
+    const unsubscribe = subscribeNavigationRequests(navigation);
+    renderView(language);
+
+    const alert = await screen.findByRole("alert");
+    fireEvent.click(within(alert.parentElement!).getByRole("button", { name: messages.sampleAction }));
+    const conversation = within(screen.getByRole("region", { name: messages.sampleAction }));
+    expect(conversation.queryByRole("button", { name: messages.sampleCreateOwn })).toBeNull();
+
+    fireEvent.click(conversation.getByRole("button", { name: messages.sampleFountainReply }));
+    expect(conversation.getByText(messages.sampleCreateHint)).toBeTruthy();
+    fireEvent.click(conversation.getByRole("button", { name: messages.sampleCreateOwn }));
+    expect(navigation).toHaveBeenCalledExactlyOnceWith("characters", { focusCharacterName: true });
+    unsubscribe();
   });
 });

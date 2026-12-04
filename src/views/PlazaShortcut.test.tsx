@@ -200,7 +200,7 @@ describe.each(["plaza", "guide"] as const)("sample conversation from the %s", (e
     expect(await screen.findByText(copy.joinError)).toBeTruthy();
     const sample = within(screen.getByRole("region", { name: copy.sampleAction }));
     expect(sample.getByText(copy.sampleGreeting)).toBeTruthy();
-    expect(sample.queryByRole("button", { name: copy.createCharacter })).toBeNull();
+    expect(sample.queryByRole("button", { name: copy.sampleCreateOwn })).toBeNull();
 
     const reply = sample.getByRole("button", { name: copy.sampleGardenReply });
     if (entry === "guide") await waitFor(() => expect(document.activeElement).toBe(reply));
@@ -211,7 +211,8 @@ describe.each(["plaza", "guide"] as const)("sample conversation from the %s", (e
     expect(requestChatCompletion).not.toHaveBeenCalled();
     expect(listCharacters()).toEqual([]);
 
-    fireEvent.click(sample.getByRole("button", { name: copy.createCharacter }));
+    expect(sample.getByText(copy.sampleCreateHint)).toBeTruthy();
+    fireEvent.click(sample.getByRole("button", { name: copy.sampleCreateOwn }));
     const name = screen.getByPlaceholderText("新しいキャラクター名");
     await waitFor(() => expect(document.activeElement).toBe(name));
     fireEvent.input(name, { target: { value: "Local character" } });
@@ -236,7 +237,7 @@ it("omits the sample creation action when a character already exists", async () 
   const sample = within(screen.getByRole("region", { name: copy.sampleAction }));
   fireEvent.click(sample.getByRole("button", { name: copy.sampleGardenReply }));
   expect(sample.getByRole("status").textContent).toBe(copy.sampleGardenResponse);
-  expect(sample.queryByRole("button", { name: copy.createCharacter })).toBeNull();
+  expect(sample.queryByRole("button", { name: copy.sampleCreateOwn })).toBeNull();
 });
 
 it("keeps a catalog share link recoverable until import succeeds", async () => {
