@@ -24,7 +24,7 @@ import {
 } from "../lib/plaza";
 import { aiMessages } from "../i18n/ai";
 import catalogMessages from "../i18n/catalog.json";
-import { loadAppSettings } from "../lib/appSettings";
+import { loadAppSettings, type Language } from "../lib/appSettings";
 import { CharacterAvatar } from "../components/CharacterAvatar";
 import { emptyCharacterSheet, DEFAULT_LLM_PROFILE_ID, type Character } from "../types";
 import { requestNavigate } from "../lib/navigation";
@@ -322,6 +322,7 @@ export function PlazaStage({ characterCount, children }: { characterCount: numbe
 
       {selectedActor && (
         <PlazaActorPopover
+          language={language}
           actor={selectedActor}
           onClose={() => setSelectedActor(null)}
         />
@@ -350,8 +351,9 @@ function ActorStageAvatar(props: { actor: PlazaActor; speaking: boolean }) {
   return <CharacterAvatar decorative character={pseudoCharacter} speaking={speaking} size={60} framing="full" />;
 }
 
-function PlazaActorPopover(props: { actor: PlazaActor; onClose: () => void }) {
-  const { actor } = props;
+function PlazaActorPopover(props: { actor: PlazaActor; language: Language; onClose: () => void }) {
+  const { actor, language } = props;
+  const catalog = catalogMessages[language];
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ text: string; error?: boolean; characterId?: string } | null>(
     null,
@@ -363,8 +365,12 @@ function PlazaActorPopover(props: { actor: PlazaActor; onClose: () => void }) {
     setMessage(null);
     try {
       const result = await fetchAndImportCatalogCid(actor.entry.cid);
-      const note = result.missingVrm ? "（VRM本体が見つからず、アバターなしで取り込みました）" : "";
-      setMessage({ text: `「${result.name}」を取り込みました${note}`, characterId: result.characterId });
+      const success = result.vrmBlocked
+        ? catalog.importSuccessVrmNotAllowed
+        : result.missingVrm
+          ? catalog.importSuccessWithoutVrm
+          : catalog.importSuccess;
+      setMessage({ text: success.replace("{name}", () => result.name), characterId: result.characterId });
     } catch (error) {
       setMessage({ text: error instanceof Error ? error.message : String(error), error: true });
     } finally {

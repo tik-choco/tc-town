@@ -259,9 +259,10 @@ function validateValue(name: Collection, value: unknown, key: string): void {
       if (e.latencyMs !== undefined) number(e.latencyMs);
     }
   } else if (name === 'published') {
-    const p = object(value, ['characterId', 'visibility', 'cid', 'publishedAt', 'updatedAt'], ['vrmCid']);
+    const p = object(value, ['characterId', 'visibility', 'cid', 'publishedAt', 'updatedAt'], ['vrmCid', 'vrmWithheld']);
     id(p.characterId); if (p.characterId !== key || p.visibility !== 'public' && p.visibility !== 'unlisted') fail();
     string(p.cid, true); if (p.vrmCid !== undefined) string(p.vrmCid); time(p.publishedAt); time(p.updatedAt);
+    if (p.vrmWithheld !== undefined && p.vrmWithheld !== true) fail();
   } else if (name === 'profile') {
     const p = object(value, ['displayName']); if (key !== 'profile') fail(); string(p.displayName);
   } else if (name === 'vrmModels') {

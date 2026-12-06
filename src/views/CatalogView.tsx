@@ -277,7 +277,11 @@ export function CatalogView({ openSample, onSampleOpened }: {
     setEntryMessage(null);
     try {
       const result = await fetchAndImportCatalogCid(entry.cid);
-      const success = result.missingVrm ? messages.importSuccessWithoutVrm : messages.importSuccess;
+      const success = result.vrmBlocked
+        ? messages.importSuccessVrmNotAllowed
+        : result.missingVrm
+          ? messages.importSuccessWithoutVrm
+          : messages.importSuccess;
       setEntryMessage({
         entryId: entry.entryId,
         text: success.replace("{name}", () => result.name),
@@ -302,7 +306,11 @@ export function CatalogView({ openSample, onSampleOpened }: {
       if (parseCatalogShareInput(location.hash) === rawCid) {
         history.replaceState(history.state, "", location.pathname + location.search);
       }
-      const success = result.missingVrm ? messages.importSuccessWithoutVrm : messages.importSuccess;
+      const success = result.vrmBlocked
+        ? messages.importSuccessVrmNotAllowed
+        : result.missingVrm
+          ? messages.importSuccessWithoutVrm
+          : messages.importSuccess;
       setShareMessage({
         text: success.replace("{name}", () => result.name),
         characterId: result.characterId,

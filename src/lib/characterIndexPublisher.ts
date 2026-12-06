@@ -24,11 +24,13 @@ import { listCharacters, subscribeCharacters, toPersonaPrompt } from "./characte
 import { getWorld, subscribeWorlds } from "./worlds";
 import { publishShared } from "./sharedBus";
 import { getVrmBytesForAvatar } from "../vrm/library";
+import { evaluateVrmRedistribution } from "../vrm/redistribution";
 import { getNode, storage_add } from "./mistClient";
 import type { Character } from "../types";
 
 const TOPIC = "character-index";
-const CID_CACHE_KEY = "tc-town:vrm-cid-cache-v1";
+// v2: v1 entries were cached without a licence check, so they are dropped.
+const CID_CACHE_KEY = "tc-town:vrm-cid-cache-v2";
 const DEBOUNCE_MS = 1000;
 const ENRICH_INITIAL_DELAY_MS = 5000;
 const INITIAL_PUBLISH_DELAY_MS = 5000;
@@ -211,7 +213,8 @@ async function enrichOne(avatar: { blobKey: string; checksum: string; fileName: 
   attemptedChecksums.add(avatar.checksum);
   try {
     const bytes = await getVrmBytesForAvatar(avatar.blobKey, avatar.checksum);
-    if (!bytes) return false;
+    // Licence unclear or prohibited: never upload the model.
+    if (!bytes || !evaluateVrmRedistribution(bytes).allowed) return false;
     const cid = await storage_add(avatar.fileName, bytes);
     if (!cid) return false;
     return cacheCid(avatar.checksum, cid);

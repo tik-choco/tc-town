@@ -27,6 +27,7 @@ import { buildCharacterExportFile, importExportedCharacters, importWorldSettings
 import { getCharacter, saveCharacter, subscribeCharacters } from "./characterStorage";
 import { isVaultRefresh } from './vault/changeTracker';
 import { getVrmBytesForAvatar, importVrmFile } from "../vrm/library";
+import { evaluateVrmRedistribution } from "../vrm/redistribution";
 import {
   CATALOG_ROOM_ID,
   coerceCatalogPayload,
@@ -75,6 +76,7 @@ export type {
 const HISTORY_REQUEST_DELAY_MS = 700;
 const ANSWER_THROTTLE_MS = 3000;
 const REPUBLISH_DEBOUNCE_MS = 2000;
+const checkedVrmCids = new Set<string>();
 
 // --- publishing -----------------------------------------------------------------
 
@@ -97,12 +99,11 @@ function isWellFormedEntryWire(wire: CatalogEntryWire): boolean {
 }
 
 /**
- * Exports the character (reusing lib/exportImport.ts), uploads the VRM bytes
- * (if the avatar is a VRM model) and the catalog payload to mist storage,
- * and upserts local PublishState. When `visibility` is "public" this also
+ * Exports the character using lib/exportImport.ts, uploads eligible VRM bytes
+ * and the catalog payload to mist storage, and upserts local PublishState.
+ * When `visibility` is "public" this also
  * joins the catalog room and broadcasts a signed CatalogEntryWire; an
- * "unlisted" publish never touches the network beyond the two storage_add
- * calls (it's discoverable only via shareLinkForCid).
+ * "unlisted" publish is discoverable via shareLinkForCid.
  */
 export async function publishCharacter(
   characterId: string,
@@ -112,13 +113,21 @@ export async function publishCharacter(
   if (!character) throw new Error(`catalog: character not found: ${characterId}`);
 
   const file = await buildCharacterExportFile(character);
-  const exportedCharacter = file.characters[0];
+  let exportedCharacter = file.characters[0];
   const world = file.worlds?.[0] ?? null;
 
   let vrmCid: string | undefined;
+  let vrmWithheld: true | undefined;
   if (character.avatar?.kind === "vrm") {
-    const bytes = await getVrmBytesForAvatar(character.avatar.blobKey, character.avatar.checksum);
-    if (bytes) vrmCid = await storage_add(character.avatar.fileName || "avatar.vrm", bytes);
+    const bytes = await getVrmBytesForAvatar(character.avatar.blobKey, character.avatar.checksum)
+      .catch(() => undefined);
+    if (bytes && evaluateVrmRedistribution(bytes).allowed) {
+      vrmCid = await storage_add(character.avatar.fileName || "avatar.vrm", bytes);
+      checkedVrmCids.add(vrmCid);
+    } else {
+      vrmWithheld = true;
+      exportedCharacter = { ...exportedCharacter, avatar: null };
+    }
   }
 
   const payload: CatalogPayloadV1 = {
@@ -127,8 +136,9 @@ export async function publishCharacter(
     version: 1,
     character: exportedCharacter,
     world,
+    ...(vrmCid ? { vrmCid } : {}),
+    ...(vrmWithheld ? { vrmWithheld } : {}),
   };
-  if (vrmCid) payload.vrmCid = vrmCid;
 
   const cid = await storage_add(
     `catalog-${characterId}.json`,
@@ -142,6 +152,7 @@ export async function publishCharacter(
     visibility,
     cid,
     vrmCid,
+    ...(vrmWithheld ? { vrmWithheld: true } : {}),
     publishedAt: existing?.publishedAt ?? now,
     updatedAt: now,
   };
@@ -157,9 +168,8 @@ export async function publishCharacter(
       entryId: characterId,
       name: character.sheet.name || "",
       summary: character.sheet.summary || "",
-      hasVrm: character.avatar?.kind === "vrm",
+      hasVrm: vrmCid !== undefined,
       cid,
-      ...(vrmCid ? { vrmCid } : {}),
       fromId: identity.did,
       fromName: profile.displayName,
       publishedAt: nextState.publishedAt,
@@ -179,7 +189,6 @@ export async function publishCharacter(
       summary: wire.summary,
       hasVrm: wire.hasVrm,
       cid: wire.cid,
-      vrmCid: wire.vrmCid,
       fromId: wire.fromId,
       fromName: wire.fromName,
       publishedAt: wire.publishedAt,
@@ -345,7 +354,12 @@ export async function connectCatalog(): Promise<void> {
       // A little jitter so multiple responders don't burst simultaneously.
       setTimeout(() => {
         if (generation !== connectionGeneration) return;
-        for (const wire of log) node.sendMessage(requesterNodeId, wire, DELIVERY_RELIABLE, CATALOG_ROOM_ID);
+        for (const wire of log) {
+          // Older signed entries carry the model CID in the announcement itself.
+          // Relay these only after checking the referenced model locally.
+          if (wire.type === "tc-town:catalog-entry" && wire.vrmCid && !checkedVrmCids.has(wire.vrmCid)) continue;
+          node.sendMessage(requesterNodeId, wire, DELIVERY_RELIABLE, CATALOG_ROOM_ID);
+        }
       }, Math.random() * 400);
     }
 
@@ -418,6 +432,16 @@ export async function fetchCatalogPayload(cid: string): Promise<CatalogPayloadV1
   }
 }
 
+/** Downloads a catalog VRM and saves it only with confirmed redistribution permission. */
+export async function importCatalogVrmModel(cid: string, fileName: string) {
+  await getNode();
+  const bytes = await storage_get(cid);
+  if (!evaluateVrmRedistribution(bytes).allowed) return null;
+  checkedVrmCids.add(cid);
+  const buffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
+  return importVrmFile(new File([buffer], fileName || "avatar.vrm", { type: "model/gltf-binary" }));
+}
+
 /**
  * Imports a fetched catalog payload: the bundled world setting first (so
  * `worldId` resolves immediately), then the character itself, reusing
@@ -429,23 +453,22 @@ export async function fetchCatalogPayload(cid: string): Promise<CatalogPayloadV1
  */
 export async function importCatalogEntry(
   payload: CatalogPayloadV1,
-): Promise<{ characterId: string; missingVrm: boolean }> {
+): Promise<{ characterId: string; missingVrm: boolean; vrmBlocked: boolean }> {
   if (payload.world) importWorldSettings([payload.world]);
-  const result = await importExportedCharacters([payload.character]);
+  let vrmBlocked = payload.vrmWithheld === true;
+  const result = await importExportedCharacters([payload.character], (bytes) => {
+    const { allowed } = evaluateVrmRedistribution(bytes);
+    if (!allowed) vrmBlocked = true;
+    return allowed;
+  });
   const characterId = payload.character.id;
   let missingVrm = result.missingVrm > 0;
 
   if (missingVrm && payload.vrmCid && payload.character.avatar?.kind === "vrm") {
     try {
-      await getNode();
-      const bytes = await storage_get(payload.vrmCid);
       const fileName = payload.character.avatar.fileName || "avatar.vrm";
-      const arrayBuffer = bytes.buffer.slice(
-        bytes.byteOffset,
-        bytes.byteOffset + bytes.byteLength,
-      ) as ArrayBuffer;
-      const file = new File([arrayBuffer], fileName, { type: "model/gltf-binary" });
-      const info = await importVrmFile(file);
+      const info = await importCatalogVrmModel(payload.vrmCid, fileName);
+      if (!info) return { characterId, missingVrm, vrmBlocked: true };
       const character = getCharacter(characterId);
       if (character) {
         saveCharacter({
@@ -453,13 +476,14 @@ export async function importCatalogEntry(
           avatar: { kind: "vrm", blobKey: info.id, checksum: info.checksum, fileName },
         });
         missingVrm = false;
+        vrmBlocked = false;
       }
     } catch (error) {
       console.warn("catalog: failed to import vrm bytes for", characterId, error);
     }
   }
 
-  return { characterId, missingVrm };
+  return { characterId, missingVrm, vrmBlocked };
 }
 
 /**
@@ -470,13 +494,14 @@ export async function importCatalogEntry(
  */
 export async function fetchAndImportCatalogCid(
   cid: string,
-): Promise<{ name: string; missingVrm: boolean; characterId: string }> {
+): Promise<{ name: string; missingVrm: boolean; vrmBlocked: boolean; characterId: string }> {
   const payload = await fetchCatalogPayload(cid);
   if (!payload) throw new Error("データを取得できませんでした。相手がオフラインか、リンクが正しくない可能性があります。");
   const result = await importCatalogEntry(payload);
   return {
     name: payload.character.sheet?.name || "（無名のキャラクター）",
     missingVrm: result.missingVrm,
+    vrmBlocked: result.vrmBlocked,
     characterId: result.characterId,
   };
 }

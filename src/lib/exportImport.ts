@@ -222,7 +222,10 @@ interface ImportedAvatarResult {
   missingVrm: boolean;
 }
 
-async function importAvatar(avatar: ExportedAvatar | null): Promise<ImportedAvatarResult> {
+async function importAvatar(
+  avatar: ExportedAvatar | null,
+  allowEmbeddedVrm?: (bytes: Uint8Array) => boolean,
+): Promise<ImportedAvatarResult> {
   if (!avatar) return { avatar: null, missingVrm: false };
 
   if (avatar.kind === "image") {
@@ -238,6 +241,7 @@ async function importAvatar(avatar: ExportedAvatar | null): Promise<ImportedAvat
   const legacy = avatar as unknown as { dataUrl?: string; mime?: string };
   if (typeof legacy.dataUrl === "string") {
     const bytes = bytesFromDataUrl(legacy.dataUrl);
+    if (allowEmbeddedVrm && !allowEmbeddedVrm(bytes)) return { avatar: null, missingVrm: true };
     const mime = legacy.mime || "model/gltf-binary";
     const file = new File([toArrayBuffer(bytes)], avatar.fileName || "avatar.vrm", { type: mime });
     const info = await importVrmFile(file); // dedupes on checksum against the shared library
@@ -273,7 +277,10 @@ export interface ImportCharactersResult {
  * are dropped defensively rather than throwing, so one bad record doesn't
  * abort the whole import.
  */
-export async function importExportedCharacters(list: ExportedCharacter[]): Promise<ImportCharactersResult> {
+export async function importExportedCharacters(
+  list: ExportedCharacter[],
+  allowEmbeddedVrm?: (bytes: Uint8Array) => boolean,
+): Promise<ImportCharactersResult> {
   const existingIds = new Set(listCharacters().map((c) => c.id));
   let added = 0;
   let updated = 0;
@@ -286,7 +293,7 @@ export async function importExportedCharacters(list: ExportedCharacter[]): Promi
       skipped += 1;
       continue;
     }
-    const { avatar, missingVrm: isMissing } = await importAvatar(exported.avatar);
+    const { avatar, missingVrm: isMissing } = await importAvatar(exported.avatar, allowEmbeddedVrm);
     if (isMissing) missingVrm += 1;
     if (existingIds.has(base.id)) updated += 1;
     else added += 1;

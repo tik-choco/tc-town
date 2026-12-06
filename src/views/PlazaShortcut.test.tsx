@@ -290,7 +290,7 @@ it("keeps a catalog share link recoverable until import succeeds", async () => {
 
   unmount();
   importCatalog.mockClear();
-  importCatalog.mockResolvedValueOnce({ name: "Shared character", missingVrm: false, characterId: "imported" });
+  importCatalog.mockResolvedValueOnce({ name: "Shared character", missingVrm: false, vrmBlocked: false, characterId: "imported" });
   render(<AppSettingsProvider><App /></AppSettingsProvider>);
 
   expect(await screen.findByText("「Shared character」を取り込みました")).toBeTruthy();

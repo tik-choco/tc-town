@@ -51,6 +51,7 @@ export function coercePublishState(value: unknown): PublishState | null {
     visibility: p.visibility as PublishVisibility,
     cid: p.cid,
     vrmCid: isStringField(p.vrmCid) ? p.vrmCid : undefined,
+    ...(p.vrmWithheld === true ? { vrmWithheld: true } : {}),
     publishedAt: isNumberField(p.publishedAt) ? p.publishedAt : now,
     updatedAt: isNumberField(p.updatedAt) ? p.updatedAt : now,
   };

@@ -63,6 +63,7 @@ import { setPendingChatCharacterId, setPendingChatSessionId } from "./ChatView";
 import { getSession, listSessions } from "../lib/conversation";
 import { aiMessages } from '../i18n/ai';
 import characterMessages from "../i18n/characters.json";
+import catalogMessages from "../i18n/catalog.json";
 import importMessages from "../i18n/characterImport.json";
 import firstRunMessages from "../i18n/firstRun.json";
 import "../styles/characters.css";
@@ -978,6 +979,9 @@ export function CharactersView({ focusName = false, savedCharacterId }: { focusN
                       最終公開: {new Date(publishState.updatedAt).toLocaleString("ja-JP")}
                     </p>
                   </div>
+                )}
+                {publishState?.vrmWithheld && (
+                  <p class="cv-status">{catalogMessages[language].publishVrmWithheld}</p>
                 )}
                 {publishError && <p class="cv-status cv-status-error">{publishError}</p>}
               </div>

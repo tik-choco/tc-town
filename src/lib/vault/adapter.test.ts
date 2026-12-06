@@ -87,7 +87,7 @@ describe('tc-town vault adapter', () => {
     session.updatedAt = Date.now();
     saveSession(session);
     setCatalogProfile({ displayName: 'Author' });
-    upsertPublishState({ characterId: character.id, visibility: 'unlisted', cid: 'cid-1', publishedAt: 10, updatedAt: 11 });
+    upsertPublishState({ characterId: character.id, visibility: 'unlisted', cid: 'cid-1', vrmWithheld: true, publishedAt: 10, updatedAt: 11 });
     localStorage.setItem('tc-town:evaluations', JSON.stringify({ [session.id]: [{ id: 'e1', sessionId: session.id, evaluatedAt: 15, scores: { clarity: 4 }, notes: 'good', averageLatencySeconds: null }] }));
     localStorage.setItem('tc-town:character-evaluations', JSON.stringify({ [character.id]: [{ id: 'e2', characterId: character.id, evaluatedAt: 16, scores: { detail: 3 }, fillRate: 50, overallScore: 60, notes: 'ok', suggestions: ['more'] }] }));
     localStorage.setItem('tc-shared-llm-config-v1', JSON.stringify({ apiKey: 'never-export-this-key' }));
@@ -124,7 +124,7 @@ describe('tc-town vault adapter', () => {
     expect(listWorlds()[0].description).toBe('A small port');
     expect((await getSession(session.id))?.transcript[0].text).toBe('Hello');
     expect(getCatalogProfile().displayName).toBe('Author');
-    expect(listPublished()[0].cid).toBe('cid-1');
+    expect(listPublished()[0]).toMatchObject({ cid: 'cid-1', vrmWithheld: true });
     expect(await take()).toEqual(parsed);
     unsubscribe(); uncharacters();
   });

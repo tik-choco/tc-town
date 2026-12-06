@@ -100,7 +100,7 @@ it("announces share import results and keeps the chat button outside the live re
   const messages = catalogMessages.en;
   vi.mocked(connectCatalog).mockResolvedValue(undefined);
   vi.mocked(fetchAndImportCatalogCid)
-    .mockResolvedValueOnce({ name: "Test character", characterId: "character", missingVrm: false })
+    .mockResolvedValueOnce({ name: "Test character", characterId: "character", missingVrm: false, vrmBlocked: false })
     .mockRejectedValueOnce(new Error("Import failed"));
   renderView("en");
 

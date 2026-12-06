@@ -21,8 +21,7 @@ export type PublishVisibility = "public" | "unlisted";
  * ExportedCharacter shape (image avatars inlined as a dataUrl; VRM avatars
  * referenced by checksum only) plus the character's selected world setting
  * (if any) so `worldId` resolves on import, and the mist CID of the raw
- * `.vrm` bytes when the avatar is a VRM model (the bytes themselves are
- * stored separately via `storage_add`, not embedded in this JSON payload).
+ * `.vrm` bytes for a model that permits redistribution.
  */
 export interface CatalogPayloadV1 {
   app: "tc-town";
@@ -31,6 +30,7 @@ export interface CatalogPayloadV1 {
   character: ExportedCharacter;
   world: WorldSetting | null;
   vrmCid?: string;
+  vrmWithheld?: true;
 }
 
 /** Broadcast in the catalog room when a character is published as "public". */
@@ -41,6 +41,7 @@ export interface CatalogEntryWire extends Record<string, unknown> {
   summary: string;
   hasVrm: boolean;
   cid: string;
+  /** Legacy announcements may also contain the model CID. */
   vrmCid?: string;
   /** Author did:key. */
   fromId: string;
@@ -81,6 +82,8 @@ export interface PublishState {
   visibility: PublishVisibility;
   cid: string;
   vrmCid?: string;
+  /** The model was withheld because redistribution permission could not be confirmed. */
+  vrmWithheld?: true;
   publishedAt: number;
   updatedAt: number;
 }
@@ -141,5 +144,6 @@ export function coerceCatalogPayload(value: unknown): CatalogPayloadV1 | null {
     world,
   };
   if (isStringField(p.vrmCid) && p.vrmCid !== "") payload.vrmCid = p.vrmCid;
+  if (p.vrmWithheld === true) payload.vrmWithheld = true;
   return payload;
 }

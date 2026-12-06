@@ -35,10 +35,9 @@ import { loadProviderSettings } from "./llmSettings";
 import { coerceCharacter, listCharacters, toPersonaPrompt } from "./characterStorage";
 import { requestChatCompletion } from "./llm";
 import { emptyLlmConfig, loadLlmConfig, resolveModel } from '@tik-choco/mistai/llm-config';
-import { getNode, storage_get } from "./mistClient";
 import { ensureDidIdentity } from "../crypto/didIdentity";
-import { fetchCatalogPayload, listCatalogEntries, type CatalogEntry } from "./catalog";
-import { importVrmFile, listVrmModels } from "../vrm/library";
+import { fetchCatalogPayload, importCatalogVrmModel, listCatalogEntries, type CatalogEntry } from "./catalog";
+import { listVrmModels } from "../vrm/library";
 import { maybeClassifyEmotion } from "./emotionClassifier";
 
 /** Once a streamed line reaches this length, fire the emotion classifier early instead of waiting for the full line — mirrors lib/conversation.ts's doGenerate. */
@@ -97,19 +96,11 @@ function ownActorFromCharacter(character: Character): PlazaActor {
   };
 }
 
-/** ArrayBuffer view over a Uint8Array without copying, for File/Blob construction. */
-function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
-  return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
-}
-
 /**
  * Resolves a remote VRM avatar to a local VrmAvatar the shared bust renderer
  * can load: the shared library by checksum first (already imported by this
  * device, e.g. via a prior character import — no network trip needed), else
- * fetches the raw bytes by `vrmCid` and imports them (importVrmFile dedupes
- * by checksum, so repeated stage visits never duplicate the model). Returns
- * null — never throws — if the checksum can't be matched and there's no
- * vrmCid, or the fetch/import fails.
+ * fetches the model by `vrmCid` and imports it when redistribution is allowed.
  */
 async function resolveHirobaVrmAvatar(
   checksum: string,
@@ -123,11 +114,9 @@ async function resolveHirobaVrmAvatar(
       return { kind: "vrm", blobKey: existing.id, checksum: existing.checksum, fileName: fileName || existing.name };
     }
     if (!vrmCid) return null;
-    await getNode();
-    const bytes = await storage_get(vrmCid);
-    const file = new File([toArrayBuffer(bytes)], fileName || "avatar.vrm", { type: "model/gltf-binary" });
-    const info = await importVrmFile(file);
-    return { kind: "vrm", blobKey: info.id, checksum: info.checksum, fileName: fileName || file.name };
+    const info = await importCatalogVrmModel(vrmCid, fileName);
+    if (!info) return null;
+    return { kind: "vrm", blobKey: info.id, checksum: info.checksum, fileName: fileName || info.name };
   } catch (error) {
     console.warn("plaza: failed to resolve hiroba vrm avatar", error);
     return null;
