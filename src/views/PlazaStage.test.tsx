@@ -51,7 +51,7 @@ describe.each(LANGUAGES)("PlazaStage (%s)", (language) => {
 
     const messages = aiMessages(language);
     const guidance = destination === "characters" ? messages.plazaNeedsCharacters : messages.plazaNeedsModel;
-    const rendered = [...elements(PlazaStage({ characterCount: count }))];
+    const rendered = [...elements(PlazaStage({ characterCount: count, hiddenAuthorIds: new Set() }))];
     expect(rendered.some((node) => node.props.children === guidance)).toBe(true);
     const otherGuidance = destination === "characters" ? messages.plazaNeedsModel : messages.plazaNeedsCharacters;
     expect(rendered.some((node) => node.props.children === otherGuidance)).toBe(false);

@@ -35,9 +35,8 @@ function isCatalogShareLink() {
 }
 
 // A `#catalog=<cid>` share link (see lib/catalog.ts's shareLinkForCid) should
-// land the user straight in the catalog (ひろば) view with the import
-// pre-filled and running, rather than requiring them to navigate there and
-// paste it in manually. Resolved once, synchronously, before first render so
+// land the user straight in the catalog (ひろば) view with the share input
+// pre-filled for confirmation. Resolved once, synchronously, before first render so
 // there's no flash of the default view; the cid itself is handed to
 // CatalogView via a tiny module-level setter (see setPendingCatalogShareCid)
 // since prop-threading it through the view-switch in <main> isn't worth the

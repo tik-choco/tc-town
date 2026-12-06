@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import {
   Trees,
   User,
@@ -9,7 +9,16 @@ import {
   Check,
   UserPlus,
   MessageCircle,
+  EyeOff,
+  Eye,
 } from "lucide-preact";
+import {
+  hideAuthor,
+  listHiddenAuthors,
+  subscribeHiddenAuthors,
+  unhideAuthor,
+  type HiddenAuthor,
+} from "../lib/plazaHiddenAuthors";
 import {
   connectCatalog,
   disconnectCatalog,
@@ -37,7 +46,7 @@ import "../styles/catalog.css";
 // --- deep-link handoff ---------------------------------------------------------
 // app.tsx resolves a `#catalog=<cid>` deep link into a pending cid *before*
 // this view ever mounts (see resolveInitialView in app.tsx), then this view
-// consumes it once on mount to pre-fill + auto-run the share-link import.
+// consumes it once on mount to pre-fill the share-link input.
 // Plain module-level state rather than a prop so app.tsx's changes stay
 // minimal (no need to thread the cid through the NAV/view-switch plumbing).
 // null represents a malformed link, undefined means there is no pending link.
@@ -110,6 +119,7 @@ export function CatalogView({ openSample, onSampleOpened }: {
   const shareHintId = useId();
   const profileHintId = useId();
   const shareInputRef = useRef<HTMLInputElement>(null);
+  const focusPendingShareInput = useRef(false);
   const directoryHeadingRef = useRef<HTMLHeadingElement>(null);
   const [shareInput, setShareInput] = useState("");
   const [shareBusy, setShareBusy] = useState(false);
@@ -126,6 +136,17 @@ export function CatalogView({ openSample, onSampleOpened }: {
   const [displayName, setDisplayName] = useState(() => getCatalogProfile().displayName);
   const profileDirtyRef = useRef(false);
   const profileTimer = useRef<number | undefined>(undefined);
+
+  // 非表示にした投稿者（この端末の中だけに保存）。一覧からは外し、ここで解除できる。
+  const [hiddenAuthors, setHiddenAuthors] = useState<HiddenAuthor[]>(() => listHiddenAuthors());
+  useEffect(() => {
+    const refresh = () => setHiddenAuthors(listHiddenAuthors());
+    const unsubscribe = subscribeHiddenAuthors(refresh);
+    refresh();
+    return unsubscribe;
+  }, []);
+  const hiddenAuthorIds = useMemo(() => new Set(hiddenAuthors.map((author) => author.fromId)), [hiddenAuthors]);
+  const visibleEntries = entries.filter((entry) => !hiddenAuthorIds.has(entry.fromId));
 
   // My own DID, used to tell "my own published characters" apart from
   // everyone else's in the directory grid (improvement 4). Mirrors
@@ -230,10 +251,8 @@ export function CatalogView({ openSample, onSampleOpened }: {
   );
 
   // Consume a pending share-link cid (set by app.tsx from a #catalog=<cid>
-  // deep link) exactly once: pre-fill the input and auto-run the import. The
-  // share panel is collapsed by default (improvement 2), so force it open
-  // here too — otherwise a deep-link visitor would land on a page whose
-  // relevant panel is hidden.
+  // deep link) exactly once: open the panel and pre-fill the input so the
+  // user can choose to import it.
   useEffect(() => {
     if (pendingShareCid === undefined) return;
     const cid = pendingShareCid;
@@ -243,17 +262,21 @@ export function CatalogView({ openSample, onSampleOpened }: {
       setShareMessage({ text: messages.invalidShareLink, error: true });
       return;
     }
+    focusPendingShareInput.current = true;
     setShareInput(cid);
-    void runShareImport(cid);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useLayoutEffect(() => {
+    if (shareOpen && focusPendingShareInput.current) {
+      focusPendingShareInput.current = false;
+      shareInputRef.current?.focus();
+    }
     if (shareMessage?.error) {
       shareInputRef.current?.focus();
       shareInputRef.current?.select();
     }
-  }, [shareMessage]);
+  }, [shareOpen, shareMessage]);
 
   function scheduleProfileSave(next: string) {
     profileDirtyRef.current = true;
@@ -411,7 +434,7 @@ export function CatalogView({ openSample, onSampleOpened }: {
         </section>
       )}
 
-      <PlazaStage characterCount={importedIds.size}>
+      <PlazaStage characterCount={importedIds.size} hiddenAuthorIds={hiddenAuthorIds}>
         <p class={connectStatus === "connecting" ? "cat-empty" : "cat-empty-live-region"} role="status">
           {connectStatus === "connecting" && (
             <><RefreshCw size={13} class="cat-spin-icon" aria-hidden="true" /> {messages.connecting}</>
@@ -426,10 +449,12 @@ export function CatalogView({ openSample, onSampleOpened }: {
         </div>
 
         {connectStatus === "offline" && offlineNotice}
-        {entries.length === 0 ? (
+        {visibleEntries.length === 0 ? (
           <div class="cat-empty-state">
             <Trees size={24} />
-            {(connectStatus === "connecting" || connectStatus === "connected") && (
+            {entries.length > 0 ? (
+              <p class="cat-empty">{messages.allAuthorsHidden}</p>
+            ) : (connectStatus === "connecting" || connectStatus === "connected") && (
               <p class="cat-empty">
                 {connectStatus === "connecting" ? messages.connecting : messages.empty}
               </p>
@@ -447,7 +472,7 @@ export function CatalogView({ openSample, onSampleOpened }: {
           </div>
         ) : (
           <div class="cat-grid">
-            {entries.map((entry) => {
+            {visibleEntries.map((entry) => {
               // "自分" = published by my own DID (never worth importing back);
               // otherwise flag entries whose entryId already matches a local
               // character id (catalog publish uses the characterId as the
@@ -490,15 +515,26 @@ export function CatalogView({ openSample, onSampleOpened }: {
                     )}
                   </div>
                   {!isOwn && (
-                    <button
-                      class="cat-btn cat-btn-tonal cat-card-import"
-                      type="button"
-                      onClick={() => void handleImportEntry(entry)}
-                      disabled={busyEntryId === entry.entryId}
-                    >
-                      {busyEntryId === entry.entryId ? <span class="spinner" /> : <Download size={14} />}
-                      {alreadyImported ? messages.reimportCharacter : messages.importCharacter}
-                    </button>
+                    <>
+                      <button
+                        class="cat-btn cat-btn-tonal cat-card-import"
+                        type="button"
+                        onClick={() => void handleImportEntry(entry)}
+                        disabled={busyEntryId === entry.entryId}
+                      >
+                        {busyEntryId === entry.entryId ? <span class="spinner" /> : <Download size={14} />}
+                        {alreadyImported ? messages.reimportCharacter : messages.importCharacter}
+                      </button>
+                      <button
+                        class="cat-btn cat-card-import"
+                        type="button"
+                        title={messages.hideAuthorHint}
+                        onClick={() => hideAuthor(entry.fromId, entry.fromName)}
+                      >
+                        <EyeOff size={14} />
+                        {messages.hideAuthor}
+                      </button>
+                    </>
                   )}
                   <ImportStatus message={entryMessage?.entryId === entry.entryId ? entryMessage : null} card>
                     {entryMessage?.entryId === entry.entryId && !entryMessage.error && entryMessage.characterId && (
@@ -518,6 +554,37 @@ export function CatalogView({ openSample, onSampleOpened }: {
           </div>
         )}
       </section>
+
+      {hiddenAuthors.length > 0 && (
+        <section class="cat-panel">
+          <div class="cat-panel-head">
+            <h3>{messages.hiddenAuthorsTitle}</h3>
+          </div>
+          <p class="cat-hint">{messages.hiddenAuthorsHint}</p>
+          <ul class="cat-hidden-author-list">
+            {hiddenAuthors.map((author) => {
+              const label = author.fromName || shortenPeerId(author.fromId);
+              return (
+                <li key={author.fromId} class="cat-hidden-author">
+                  <span class="cat-card-meta-item">
+                    <User size={12} />
+                    {label}
+                  </span>
+                  <button
+                    class="cat-btn cat-btn-tonal"
+                    type="button"
+                    aria-label={messages.unhideAuthorLabel.replace("{name}", () => label)}
+                    onClick={() => unhideAuthor(author.fromId)}
+                  >
+                    <Eye size={14} />
+                    {messages.unhideAuthor}
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
 
       {/* Settings-ish panels below the main content (improvement 1) and
           collapsed by default (improvement 2) since they're not something

@@ -45,7 +45,14 @@
     "importSuccess": "「{name}」を取り込みました",
     "importSuccessWithoutVrm": "「{name}」を取り込みました（VRM本体が見つからず、アバターなしで取り込みました）",
     "importSuccessVrmNotAllowed": "「{name}」を取り込みました。再配布の許可を確認できないため、VRM本体は保存していません。",
-    "publishVrmWithheld": "再配布の許可を確認できないため、名前や説明などのみ共有しました。"
+    "publishVrmWithheld": "再配布の許可を確認できないため、名前や説明などのみ共有しました。",
+    "hideAuthor": "この投稿者を非表示",
+    "hideAuthorHint": "この端末のひろばで、この投稿者のキャラクターの表示と取得を停止します。「非表示の投稿者」から解除できます。",
+    "allAuthorsHidden": "表示できるキャラクターがありません。「非表示の投稿者」から設定を変更できます。",
+    "hiddenAuthorsTitle": "非表示の投稿者",
+    "hiddenAuthorsHint": "この端末だけに保存されます。解除すると、また表示されます。",
+    "unhideAuthor": "表示する",
+    "unhideAuthorLabel": "「{name}」の非表示を解除"
   },
   "en": {
     "title": "Plaza",
@@ -93,7 +100,14 @@
     "importSuccess": "Imported “{name}”.",
     "importSuccessWithoutVrm": "Imported “{name}” without an avatar because the VRM model could not be found.",
     "importSuccessVrmNotAllowed": "Imported “{name}” without the VRM model because redistribution permission could not be confirmed.",
-    "publishVrmWithheld": "Only character details were shared because VRM redistribution permission could not be confirmed."
+    "publishVrmWithheld": "Only character details were shared because VRM redistribution permission could not be confirmed.",
+    "hideAuthor": "Hide this author",
+    "hideAuthorHint": "Stops showing and downloading this author’s characters in the Plaza on this device. You can undo this under Hidden authors.",
+    "allAuthorsHidden": "No visible characters. You can change this under Hidden authors.",
+    "hiddenAuthorsTitle": "Hidden authors",
+    "hiddenAuthorsHint": "Stored on this device only. Unhide an author to see their characters again.",
+    "unhideAuthor": "Show again",
+    "unhideAuthorLabel": "Show “{name}” again"
   },
   "zh-CN": {
     "title": "广场",
@@ -141,7 +155,14 @@
     "importSuccess": "已导入“{name}”。",
     "importSuccessWithoutVrm": "已导入“{name}”。由于找不到 VRM 模型，未导入虚拟形象。",
     "importSuccessVrmNotAllowed": "已导入“{name}”。无法确认再分发许可，未保存 VRM 模型。",
-    "publishVrmWithheld": "无法确认 VRM 再分发许可，仅分享了名称和说明等角色信息。"
+    "publishVrmWithheld": "无法确认 VRM 再分发许可，仅分享了名称和说明等角色信息。",
+    "hideAuthor": "隐藏此作者",
+    "hideAuthorHint": "本设备的广场将停止显示和下载此作者的角色。可在“已隐藏的作者”中取消隐藏。",
+    "allAuthorsHidden": "没有可显示的角色。可在“已隐藏的作者”中更改设置。",
+    "hiddenAuthorsTitle": "已隐藏的作者",
+    "hiddenAuthorsHint": "仅保存在本设备上。取消隐藏后，将再次显示该作者的角色。",
+    "unhideAuthor": "重新显示",
+    "unhideAuthorLabel": "重新显示“{name}”"
   },
   "zh-TW": {
     "title": "廣場",
@@ -189,6 +210,13 @@
     "importSuccess": "已匯入「{name}」。",
     "importSuccessWithoutVrm": "已匯入「{name}」。由於找不到 VRM 模型，未匯入虛擬形象。",
     "importSuccessVrmNotAllowed": "已匯入「{name}」。無法確認再散布許可，未儲存 VRM 模型。",
-    "publishVrmWithheld": "無法確認 VRM 再散布許可，僅分享了名稱和說明等角色資訊。"
+    "publishVrmWithheld": "無法確認 VRM 再散布許可，僅分享了名稱和說明等角色資訊。",
+    "hideAuthor": "隱藏此作者",
+    "hideAuthorHint": "本裝置的廣場將停止顯示和下載此作者的角色。可在「已隱藏的作者」中取消隱藏。",
+    "allAuthorsHidden": "沒有可顯示的角色。可在「已隱藏的作者」中變更設定。",
+    "hiddenAuthorsTitle": "已隱藏的作者",
+    "hiddenAuthorsHint": "僅儲存在本裝置上。取消隱藏後，將再次顯示該作者的角色。",
+    "unhideAuthor": "重新顯示",
+    "unhideAuthorLabel": "重新顯示「{name}」"
   }
 }

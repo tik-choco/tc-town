@@ -13,7 +13,9 @@ import {
   ScrollText,
   UserPlus,
   MessageCircle,
+  EyeOff,
 } from "lucide-preact";
+import { hideAuthor } from "../lib/plazaHiddenAuthors";
 import { fetchAndImportCatalogCid, shortenPeerId } from "../lib/catalog";
 import {
   preparePlazaActors,
@@ -60,9 +62,13 @@ interface PlazaLogEntry {
   text: string;
 }
 
-export function PlazaStage({ characterCount, children }: { characterCount: number; children?: ComponentChildren }) {
+export function PlazaStage({ characterCount, hiddenAuthorIds, children }: {
+  characterCount: number;
+  hiddenAuthorIds: ReadonlySet<string>;
+  children?: ComponentChildren;
+}) {
   const shuffleHintId = useId();
-  const [actors, setActors] = useState<PlazaActor[]>([]);
+  const [loadedActors, setActors] = useState<PlazaActor[]>([]);
   const [loadingActors, setLoadingActors] = useState(true);
   const [phase, setPhase] = useState<PlazaTalkPhase>("idle");
   const [turnCount, setTurnCount] = useState(0);
@@ -79,6 +85,9 @@ export function PlazaStage({ characterCount, children }: { characterCount: numbe
   // actually happen" to decide whether to show the "終わりました" state.
   const turnsRef = useRef(0);
   const talking = phase === "talking";
+  const actors = loadedActors.filter(({ entry }) => !entry || !hiddenAuthorIds.has(entry.fromId));
+  const hasHiddenActors = actors.length !== loadedActors.length;
+  const selectedActorHidden = selectedActor?.entry && hiddenAuthorIds.has(selectedActor.entry.fromId);
 
   const loadActors = () => {
     setLoadingActors(true);
@@ -98,6 +107,17 @@ export function PlazaStage({ characterCount, children }: { characterCount: numbe
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => {
+    if (selectedActorHidden) setSelectedActor(null);
+    if (!hasHiddenActors) return;
+    stopTalk();
+    setBubbles(EMPTY_PLAZA_BUBBLES);
+    setTalkError(null);
+    setLog([]);
+    setLogOpen(false);
+    setActors(actors);
+  }, [loadedActors, hiddenAuthorIds, selectedActorHidden]);
 
   function stopTalk() {
     talkHandleRef.current?.stop();
@@ -203,7 +223,7 @@ export function PlazaStage({ characterCount, children }: { characterCount: numbe
               ))}
             </span>
           )}
-          {log.length > 0 && (
+          {!hasHiddenActors && log.length > 0 && (
             <button
               class={`cat-btn cat-plaza-log-toggle${logOpen ? " cat-btn-tonal" : ""}`}
               type="button"
@@ -304,7 +324,7 @@ export function PlazaStage({ characterCount, children }: { characterCount: numbe
         )}
       </div>
 
-      {logOpen && log.length > 0 && (
+      {!hasHiddenActors && logOpen && log.length > 0 && (
         // Read-back for lines that already scrolled out of the 2-bubble
         // window above — cleared on every new talk/shuffle (see startTalk /
         // handleShuffle), never persisted.
@@ -320,7 +340,7 @@ export function PlazaStage({ characterCount, children }: { characterCount: numbe
         </div>
       )}
 
-      {selectedActor && (
+      {selectedActor && !selectedActorHidden && (
         <PlazaActorPopover
           language={language}
           actor={selectedActor}
@@ -351,8 +371,13 @@ function ActorStageAvatar(props: { actor: PlazaActor; speaking: boolean }) {
   return <CharacterAvatar decorative character={pseudoCharacter} speaking={speaking} size={60} framing="full" />;
 }
 
-function PlazaActorPopover(props: { actor: PlazaActor; language: Language; onClose: () => void }) {
+function PlazaActorPopover(props: {
+  actor: PlazaActor;
+  language: Language;
+  onClose: () => void;
+}) {
   const { actor, language } = props;
+  const entry = actor.origin === "hiroba" ? actor.entry : undefined;
   const catalog = catalogMessages[language];
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ text: string; error?: boolean; characterId?: string } | null>(
@@ -360,11 +385,11 @@ function PlazaActorPopover(props: { actor: PlazaActor; language: Language; onClo
   );
 
   async function handleImport() {
-    if (!actor.entry || busy) return;
+    if (!entry || busy) return;
     setBusy(true);
     setMessage(null);
     try {
-      const result = await fetchAndImportCatalogCid(actor.entry.cid);
+      const result = await fetchAndImportCatalogCid(entry.cid);
       const success = result.vrmBlocked
         ? catalog.importSuccessVrmNotAllowed
         : result.missingVrm
@@ -411,11 +436,22 @@ function PlazaActorPopover(props: { actor: PlazaActor; language: Language; onClo
             会話する
           </button>
         )}
-        {actor.origin === "hiroba" && actor.entry && (
-          <button class="cat-btn cat-btn-tonal cat-card-import" type="button" onClick={() => void handleImport()} disabled={busy}>
-            {busy ? <span class="spinner" /> : <Download size={14} />}
-            取り込み
-          </button>
+        {entry && (
+          <>
+            <button class="cat-btn cat-btn-tonal cat-card-import" type="button" onClick={() => void handleImport()} disabled={busy}>
+              {busy ? <span class="spinner" /> : <Download size={14} />}
+              {catalog.importCharacter}
+            </button>
+            <button
+              class="cat-btn cat-card-import"
+              type="button"
+              onClick={() => hideAuthor(entry.fromId, entry.fromName)}
+            >
+              <EyeOff size={14} />
+              {catalog.hideAuthor}
+            </button>
+            <p class="cat-hint">{catalog.hideAuthorHint}</p>
+          </>
         )}
         <ImportStatus message={message} card>
           {!message?.error && message?.characterId && (

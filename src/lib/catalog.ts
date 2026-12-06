@@ -432,12 +432,24 @@ export async function fetchCatalogPayload(cid: string): Promise<CatalogPayloadV1
   }
 }
 
-/** Downloads a catalog VRM and saves it only with confirmed redistribution permission. */
-export async function importCatalogVrmModel(cid: string, fileName: string) {
+/**
+ * Downloads a catalog VRM into memory only — nothing is written to the shared
+ * library, IndexedDB or the Vault. Returns null unless redistribution is
+ * allowed. This is the path for *displaying* someone else's character; saving
+ * is importCatalogVrmModel, which only runs on an explicit import.
+ */
+export async function fetchCatalogVrmBytes(cid: string): Promise<Uint8Array | null> {
   await getNode();
   const bytes = await storage_get(cid);
   if (!evaluateVrmRedistribution(bytes).allowed) return null;
   checkedVrmCids.add(cid);
+  return bytes;
+}
+
+/** Downloads a catalog VRM and saves it only with confirmed redistribution permission. Persists to the shared library, so call it only for an explicit user import. */
+export async function importCatalogVrmModel(cid: string, fileName: string) {
+  const bytes = await fetchCatalogVrmBytes(cid);
+  if (!bytes) return null;
   const buffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
   return importVrmFile(new File([buffer], fileName || "avatar.vrm", { type: "model/gltf-binary" }));
 }

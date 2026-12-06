@@ -4,8 +4,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { AppSettingsProvider } from "../hooks/useAppSettings";
 import catalogMessages from "../i18n/catalog.json";
 import { LANGUAGES, loadAppSettings, type Language } from "../lib/appSettings";
-import { connectCatalog, disconnectCatalog, fetchAndImportCatalogCid, parseCatalogShareInput, publishCharacter, setCatalogProfile, shareLinkForCid } from "../lib/catalog";
+import { connectCatalog, disconnectCatalog, fetchAndImportCatalogCid, listCatalogEntries, parseCatalogShareInput, publishCharacter, setCatalogProfile, shareLinkForCid, type CatalogEntry } from "../lib/catalog";
 import { subscribeNavigationRequests } from "../lib/navigation";
+import { preparePlazaActors } from "../lib/plaza";
 import { CatalogView, setPendingCatalogShareCid } from "./CatalogView";
 
 vi.mock("../lib/appSettings", { spy: true });
@@ -16,7 +17,7 @@ vi.mock(import("../lib/catalog"), async (importOriginal) => ({
   fetchAndImportCatalogCid: vi.fn(),
   publishCharacter: vi.fn(),
   setCatalogProfile: vi.fn(),
-  listCatalogEntries: () => [],
+  listCatalogEntries: vi.fn(() => []),
   subscribeCatalogDirectory: () => () => {},
   getCatalogProfile: () => ({ displayName: "" }),
   subscribeCatalogProfile: () => () => {},
@@ -30,13 +31,14 @@ vi.mock("../crypto/didIdentity", () => ({
 }));
 vi.mock("./ChatView", () => ({ setPendingChatCharacterId: vi.fn() }));
 vi.mock("../lib/plaza", () => ({
-  preparePlazaActors: async () => [],
+  preparePlazaActors: vi.fn(async () => []),
   hasConfiguredLlmProfile: () => false,
   startPlazaTalk: vi.fn(),
 }));
 
 afterEach(() => {
   cleanup();
+  localStorage.clear();
   vi.useRealTimers();
   vi.restoreAllMocks();
   vi.resetAllMocks();
@@ -88,12 +90,51 @@ it("opens share recovery when a deep-link import fails", async () => {
   setPendingCatalogShareCid(parseCatalogShareInput("#catalog=bafy123abc"));
   renderView("en");
 
-  expect((await screen.findByRole("alert")).textContent).toBe(messages.shareImportError);
-  const input = screen.getByRole<HTMLInputElement>("textbox", { name: messages.shareLinkPlaceholder });
-  expect(document.activeElement).toBe(input);
+  const input = await screen.findByRole<HTMLInputElement>("textbox", { name: messages.shareLinkPlaceholder });
   expect(input.value).toBe("bafy123abc");
+  expect(document.activeElement).toBe(input);
+  expect(fetchAndImportCatalogCid).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: messages.importCharacter }));
+  expect((await screen.findByRole("alert")).textContent).toBe(messages.shareImportError);
+  expect(document.activeElement).toBe(input);
   expect(fetchAndImportCatalogCid).toHaveBeenCalledWith("bafy123abc");
   expect(screen.getByRole("button", { name: messages.browseCommunity })).toBeTruthy();
+});
+
+it("hides a stage author across Plaza and restores their directory cards on request", async () => {
+  const messages = catalogMessages.en;
+  const author = "Example author";
+  const entry: CatalogEntry = {
+    entryId: "visitor", name: "Visitor", summary: "", hasVrm: false,
+    cid: "catalog-cid", fromId: "author", fromName: author, publishedAt: 1, updatedAt: 1, receivedAt: 1,
+  };
+  const otherEntry = { ...entry, entryId: "second-visitor", name: "Second Visitor", cid: "another-cid" };
+  vi.mocked(connectCatalog).mockResolvedValue(undefined);
+  vi.mocked(listCatalogEntries).mockReturnValue([entry, otherEntry]);
+  vi.mocked(preparePlazaActors).mockResolvedValue([{
+    key: entry.entryId, name: "Stage Visitor", summary: "", personaPrompt: "", origin: "hiroba", avatar: null, entry,
+  }]);
+  renderView("en");
+
+  fireEvent.click(await screen.findByRole("button", { name: "Stage Visitor" }));
+  const popover = screen.getByRole("heading", { name: "Stage Visitor" }).closest(".cat-plaza-popover")!;
+  fireEvent.click(within(popover as HTMLElement).getByRole("button", { name: messages.hideAuthor }));
+
+  const restore = await screen.findByRole("button", { name: messages.unhideAuthorLabel.replace("{name}", author) });
+  expect(screen.queryByRole("button", { name: "Stage Visitor" })).toBeNull();
+  expect(screen.queryByRole("heading", { name: "Stage Visitor" })).toBeNull();
+  expect(screen.queryAllByRole("article")).toEqual([]);
+  expect(screen.getByText(messages.allAuthorsHidden)).toBeTruthy();
+  expect(fetchAndImportCatalogCid).not.toHaveBeenCalled();
+
+  fireEvent.click(restore);
+  const card = (await screen.findByRole("heading", { name: entry.name })).closest("article")!;
+  expect(screen.getByRole("heading", { name: otherEntry.name })).toBeTruthy();
+  expect(screen.queryByRole("heading", { name: messages.hiddenAuthorsTitle })).toBeNull();
+
+  fireEvent.click(within(card).getByRole("button", { name: messages.hideAuthor }));
+  expect(await screen.findByRole("button", { name: messages.unhideAuthorLabel.replace("{name}", author) })).toBeTruthy();
+  expect(screen.queryAllByRole("article")).toEqual([]);
 });
 
 it("announces share import results and keeps the chat button outside the live region", async () => {

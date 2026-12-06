@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { Blob as NodeBlob } from "node:buffer";
 import "fake-indexeddb/auto";
 import { IDBFactory } from "fake-indexeddb";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -9,6 +10,7 @@ import { createCharacter, getCharacter, saveCharacter } from "../lib/characterSt
 import { DELIVERY_RELIABLE, EVENT_RAW, getNode, storage_add, storage_get, subscribeEvent } from "../lib/mistClient";
 import { preparePlazaActors } from "../lib/plaza";
 import { buildCharacterExportFile } from "../lib/exportImport";
+import { createVaultAdapter } from "../lib/vault/adapter";
 import { importVrmFile, listVrmModels } from "./library";
 import { evaluateGltfRedistribution, evaluateVrmRedistribution, readGlbJson } from "./redistribution";
 
@@ -156,6 +158,8 @@ describe("catalog VRM transfers", () => {
   beforeEach(() => {
     localStorage.clear();
     vi.stubGlobal("indexedDB", new IDBFactory());
+    // fake-indexeddb uses Node's structured clone, which preserves Node Blob methods.
+    vi.stubGlobal("Blob", NodeBlob);
     vi.mocked(getNode, { partial: true }).mockResolvedValue({
       joinRoomAsync: vi.fn().mockResolvedValue(undefined),
       leaveRoom: vi.fn(),
@@ -197,7 +201,7 @@ describe("catalog VRM transfers", () => {
   it.each([
     { bytes: vrm1({ allowRedistribution: true }), allowed: true },
     { bytes: vrm0({ licenseName: "Redistribution_Prohibited" }), allowed: false },
-  ])("checks permission on automatic stage downloads and catalog imports", async ({ bytes, allowed }) => {
+  ])("previews on the stage and saves only on explicit import (redistribution allowed: $allowed)", async ({ bytes, allowed }) => {
     const character = createCharacter("Nora");
     character.avatar = { kind: "vrm", blobKey: "remote", checksum: "remote-checksum", fileName: "avatar.vrm" };
     const file = await buildCharacterExportFile(character);
@@ -214,12 +218,15 @@ describe("catalog VRM transfers", () => {
     const [actor] = await preparePlazaActors(1);
     expect(actor.name).toBe("Nora");
     expect(Boolean(actor.avatar)).toBe(allowed);
-    expect(await listVrmModels()).toHaveLength(allowed ? 1 : 0);
+    expect(await listVrmModels()).toEqual([]);
+    const vault = createVaultAdapter();
+    expect((await vault.snapshot()).records.vrmModels).toEqual([]);
 
     const result = await fetchAndImportCatalogCid("catalog-cid");
     expect(result.vrmBlocked).toBe(!allowed);
     expect(Boolean(getCharacter(character.id)?.avatar)).toBe(allowed);
     expect(await listVrmModels()).toHaveLength(allowed ? 1 : 0);
+    expect((await vault.snapshot()).records.vrmModels).toHaveLength(allowed ? 1 : 0);
   });
 
   it("applies the same permission check to embedded legacy VRMs", async () => {

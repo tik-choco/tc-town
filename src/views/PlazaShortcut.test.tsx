@@ -21,6 +21,7 @@ vi.mock("../lib/catalog", async (importOriginal) => ({
   disconnectCatalog: vi.fn(),
   listCatalogEntries: vi.fn(() => []),
   fetchAndImportCatalogCid: vi.fn(),
+  fetchCatalogPayload: vi.fn().mockResolvedValue(null),
 }));
 vi.mock("../crypto/didIdentity", () => ({ ensureDidIdentity: async () => ({ did: "local" }) }));
 vi.mock("../lib/network", () => ({ rooms: {} }));
@@ -281,6 +282,11 @@ it("keeps a catalog share link recoverable until import succeeds", async () => {
   const { unmount } = render(<AppSettingsProvider><App /></AppSettingsProvider>);
 
   expect(screen.getByRole("button", { name: "ひろば" }).getAttribute("aria-current")).toBe("page");
+  const share = messages.ja;
+  const input = await screen.findByRole<HTMLInputElement>("textbox", { name: share.shareLinkPlaceholder });
+  expect(input.value).toBe("local-share");
+  expect(importCatalog).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: share.importCharacter }));
   await waitFor(() => expect(importCatalog).toHaveBeenCalledExactlyOnceWith("local-share"));
   expect(location.hash).toBe("#catalog=local-share");
   await act(() => rejectImport(new Error("offline")));
@@ -293,6 +299,9 @@ it("keeps a catalog share link recoverable until import succeeds", async () => {
   importCatalog.mockResolvedValueOnce({ name: "Shared character", missingVrm: false, vrmBlocked: false, characterId: "imported" });
   render(<AppSettingsProvider><App /></AppSettingsProvider>);
 
+  const importButton = await screen.findByRole("button", { name: share.importCharacter });
+  expect(importCatalog).not.toHaveBeenCalled();
+  fireEvent.click(importButton);
   expect(await screen.findByText("「Shared character」を取り込みました")).toBeTruthy();
   expect(importCatalog).toHaveBeenCalledExactlyOnceWith("local-share");
   expect(location.hash).toBe("");

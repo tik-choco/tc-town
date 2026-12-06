@@ -12,9 +12,11 @@
 //     the exact same entry point ChatView's ConversationEngine uses.
 //   - lib/llmConfig.ts's resolveModel/DEFAULT_LLM_PROFILE_ID for "is an LLM
 //     configured" and to resolve the shared default preset.
-//   - vrm/library.ts's importVrmFile (checksum-dedup) + listVrmModels to
-//     cache a remote VRM into the same shared library CharacterAvatar's VRM
-//     bust already knows how to render, without inventing a second VRM path.
+//   - vrm/library.ts's listVrmModels to reuse a model this device already
+//     has (by checksum), and vrm/transientCache.ts to hold any other remote
+//     VRM in memory only — displaying a stranger's character on the stage must
+//     never write it to the shared library or the Vault. Saving happens only
+//     when the user explicitly imports (lib/catalog.ts's importCatalogEntry).
 //
 // What's intentionally NOT reused as-is: lib/conversation.ts's
 // ConversationEngine/buildCharacterMessages. Both are tightly coupled to a
@@ -36,8 +38,10 @@ import { coerceCharacter, listCharacters, toPersonaPrompt } from "./characterSto
 import { requestChatCompletion } from "./llm";
 import { emptyLlmConfig, loadLlmConfig, resolveModel } from '@tik-choco/mistai/llm-config';
 import { ensureDidIdentity } from "../crypto/didIdentity";
-import { fetchCatalogPayload, importCatalogVrmModel, listCatalogEntries, type CatalogEntry } from "./catalog";
+import { fetchCatalogPayload, fetchCatalogVrmBytes, listCatalogEntries, type CatalogEntry } from "./catalog";
 import { listVrmModels } from "../vrm/library";
+import { createTransientVrmAvatar } from "../vrm/transientCache";
+import { isAuthorHidden, withoutHiddenAuthors } from "./plazaHiddenAuthors";
 import { maybeClassifyEmotion } from "./emotionClassifier";
 
 /** Once a streamed line reaches this length, fire the emotion classifier early instead of waiting for the full line — mirrors lib/conversation.ts's doGenerate. */
@@ -97,15 +101,18 @@ function ownActorFromCharacter(character: Character): PlazaActor {
 }
 
 /**
- * Resolves a remote VRM avatar to a local VrmAvatar the shared bust renderer
- * can load: the shared library by checksum first (already imported by this
- * device, e.g. via a prior character import — no network trip needed), else
- * fetches the model by `vrmCid` and imports it when redistribution is allowed.
+ * Resolves a remote VRM avatar to a VrmAvatar the shared bust renderer can
+ * load: the shared library by checksum first (already saved by this device,
+ * e.g. via a prior explicit import — read-only, no network trip needed), else
+ * fetches the model by `vrmCid` into memory only. The bytes are never written
+ * to the shared library / IndexedDB / Vault here; the avatar points at a
+ * `transient:` key that only the in-memory cache can resolve.
  */
 async function resolveHirobaVrmAvatar(
   checksum: string,
   fileName: string,
   vrmCid: string | undefined,
+  fromId: string,
 ): Promise<VrmAvatar | null> {
   try {
     const models = await listVrmModels();
@@ -113,10 +120,10 @@ async function resolveHirobaVrmAvatar(
     if (existing) {
       return { kind: "vrm", blobKey: existing.id, checksum: existing.checksum, fileName: fileName || existing.name };
     }
-    if (!vrmCid) return null;
-    const info = await importCatalogVrmModel(vrmCid, fileName);
-    if (!info) return null;
-    return { kind: "vrm", blobKey: info.id, checksum: info.checksum, fileName: fileName || info.name };
+    if (!vrmCid || isAuthorHidden(fromId)) return null;
+    const bytes = await fetchCatalogVrmBytes(vrmCid);
+    if (!bytes || isAuthorHidden(fromId)) return null;
+    return await createTransientVrmAvatar(bytes, fileName || "avatar.vrm");
   } catch (error) {
     console.warn("plaza: failed to resolve hiroba vrm avatar", error);
     return null;
@@ -130,8 +137,10 @@ async function resolveHirobaVrmAvatar(
  */
 async function resolveHirobaActor(entry: CatalogEntry): Promise<PlazaActor | null> {
   try {
+    // Never fetch anything for an author the user has hidden.
+    if (isAuthorHidden(entry.fromId)) return null;
     const payload = await fetchCatalogPayload(entry.cid);
-    if (!payload) return null;
+    if (!payload || isAuthorHidden(entry.fromId)) return null;
 
     // Reuse characterStorage's own defensive sheet coercion rather than
     // re-validating field-by-field here — a network payload is no more
@@ -145,7 +154,7 @@ async function resolveHirobaActor(entry: CatalogEntry): Promise<PlazaActor | nul
     if (exportedAvatar && exportedAvatar.kind === "image" && typeof exportedAvatar.dataUrl === "string") {
       avatar = { imageDataUrl: exportedAvatar.dataUrl };
     } else if (exportedAvatar && exportedAvatar.kind === "vrm" && typeof exportedAvatar.checksum === "string" && exportedAvatar.checksum) {
-      avatar = await resolveHirobaVrmAvatar(exportedAvatar.checksum, exportedAvatar.fileName ?? "", payload.vrmCid);
+      avatar = await resolveHirobaVrmAvatar(exportedAvatar.checksum, exportedAvatar.fileName ?? "", payload.vrmCid, entry.fromId);
     }
 
     return {
@@ -179,7 +188,8 @@ export async function preparePlazaActors(max = 4): Promise<PlazaActor[]> {
     // Non-fatal — just means we can't tell our own entries apart from others'.
   }
 
-  const hirobaCandidates = listCatalogEntries().filter((e) => !ownDid || e.fromId !== ownDid);
+  // Hidden authors are dropped before anything is fetched (payload or VRM).
+  const hirobaCandidates = withoutHiddenAuthors(listCatalogEntries()).filter((e) => !ownDid || e.fromId !== ownDid);
   // listCatalogEntries() is already newest-first (publishedAt desc); sample a
   // shuffled slice of the front of that list so "member swap" feels
   // different each time without losing the newest-first bias entirely.
@@ -189,7 +199,8 @@ export async function preparePlazaActors(max = 4): Promise<PlazaActor[]> {
   const settled = await Promise.allSettled(attempts.map(resolveHirobaActor));
   const hirobaActors: PlazaActor[] = [];
   for (const result of settled) {
-    if (result.status === "fulfilled" && result.value) hirobaActors.push(result.value);
+    const actor = result.status === "fulfilled" ? result.value : null;
+    if (actor?.entry && !isAuthorHidden(actor.entry.fromId)) hirobaActors.push(actor);
   }
   const trimmedHiroba = hirobaActors.slice(0, max);
 

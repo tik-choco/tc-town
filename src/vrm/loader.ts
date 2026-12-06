@@ -8,6 +8,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { VRMLoaderPlugin, VRMUtils, type VRM } from '@pixiv/three-vrm'
 import type { VrmAvatar } from '../types'
 import { getVrmBytesForAvatar } from './library'
+import { getTransientVrmBytes, isTransientVrmKey } from './transientCache'
 
 const loader = new GLTFLoader()
 loader.register((parser) => new VRMLoaderPlugin(parser))
@@ -37,6 +38,11 @@ export async function loadVrmFromBytes(bytes: Uint8Array): Promise<VRM> {
  * (dispose via disposeVrm when the scene unmounts).
  */
 export async function loadVrmForAvatar(avatar: VrmAvatar): Promise<VRM> {
+  if (isTransientVrmKey(avatar.blobKey)) {
+    const transient = getTransientVrmBytes(avatar)
+    if (!transient) throw new Error(`VRM model not found for ${avatar.fileName}`)
+    return loadVrmFromBytes(transient)
+  }
   let bytes = byteCache.get(avatar.checksum)
   if (!bytes) {
     bytes = await getVrmBytesForAvatar(avatar.blobKey, avatar.checksum)
