@@ -1,11 +1,12 @@
 /// <reference types="vitest/config" />
 import { defineConfig } from 'vite'
 import preact from '@preact/preset-vite'
+import { contentSecurityPolicy } from './vite-csp.ts'
 
 // https://vite.dev/config/
 export default defineConfig({
   base: process.env.VITE_BASE_PATH || '/',
-  plugins: [preact()],
+  plugins: [preact(), contentSecurityPolicy()],
   optimizeDeps: {
     exclude: ['@tik-choco/mistlib', '@tik-choco/mistlib-web'],
   },
