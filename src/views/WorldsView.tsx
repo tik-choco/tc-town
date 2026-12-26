@@ -4,34 +4,18 @@ import type { WorldSetting } from "../lib/worlds";
 import { createWorld, deleteWorld, getWorld, listWorlds, saveWorld, subscribeWorlds, worldsLoadFailed } from "../lib/worlds";
 import { listCharacters, subscribeCharacters } from "../lib/characterStorage";
 import { requestChatCompletion } from "../lib/llm";
+import { aiMessages } from "../i18n/ai";
 import { type Character, type ChatMessage } from "../types";
 import { CharacterAvatar } from "../components/CharacterAvatar";
 import { useAppSettings } from "../hooks/useAppSettings";
 import firstRunMessages from "../i18n/firstRun.json";
+import worldsMessages from "../i18n/worlds.json";
 import storageMessages from "../i18n/worldsStorage.json";
 import "../styles/worlds.css";
 
 function inputValue(event: Event): string {
   return (event.target as HTMLInputElement | HTMLTextAreaElement).value;
 }
-
-const DESCRIPTION_TEMPLATE = `## 時代
-（いつの時代か、時間の流れ方や技術水準など）
-
-## 場所
-（舞台となる土地、地理・気候・街並みなどの特徴）
-
-## 社会・文化
-（社会の仕組み、身分や組織、価値観、言語や風習）
-
-## 雰囲気
-（この世界全体に漂う空気感、色や音のイメージ）
-
-## 独自のルール
-（この世界特有の法則・制約・力・タブーなど）
-
-## このごろの出来事
-（直近で起きている事件や噂、話題になっていること）`;
 
 /** ~200 chars of existing description is treated as "already substantial" for the AI-enrich prompt branch. */
 const SUBSTANTIAL_DESCRIPTION_LENGTH = 200;
@@ -84,6 +68,7 @@ function buildEnrichMessages(draft: WorldSetting, members: Character[]): ChatMes
 export function WorldsView() {
   const { language } = useAppSettings();
   const firstRun = firstRunMessages[language];
+  const text = worldsMessages[language];
   const storageText = storageMessages[language];
   const [worlds, setWorlds] = useState<WorldSetting[]>(() => listWorlds());
   // "load": stored worlds could not be read. "save": the last create/edit/delete could not be persisted.
@@ -233,7 +218,7 @@ export function WorldsView() {
 
   function handleDelete() {
     if (!draft) return;
-    const ok = window.confirm(`「${draft.name || "無題の世界"}」を削除しますか？この操作は取り消せません。`);
+    const ok = window.confirm(text.deleteConfirm.replace("{name}", () => draft.name || text.unnamed));
     if (!ok) return;
     // Drop any pending auto-save so the deleted world can't be resurrected by
     // a debounced write firing after the delete.
@@ -249,7 +234,7 @@ export function WorldsView() {
 
   function handleInsertTemplate() {
     if (!draft || draft.description.trim()) return;
-    updateDraft("description", DESCRIPTION_TEMPLATE);
+    updateDraft("description", text.descriptionTemplate);
   }
 
   function isCurrentDraft(original: WorldSetting) {
@@ -269,11 +254,12 @@ export function WorldsView() {
       const result = await requestChatCompletion(undefined, messages, { task: "world" });
       if (!isCurrentDraft(draft)) return;
       const cleaned = result.trim();
-      if (!cleaned) throw new Error("AIから応答がありませんでした。");
+      if (!cleaned) throw new Error(aiMessages(language).emptyResponse);
       updateDraft("description", cleaned);
     } catch (error) {
       if (!isCurrentDraft(draft)) return;
-      setEnrichError(`AIでのふくらませに失敗しました: ${error instanceof Error ? error.message : String(error)}`);
+      const reason = error instanceof Error ? error.message : String(error);
+      setEnrichError(text.enrichError.replace("{error}", () => reason));
     } finally {
       setEnrichBusy(false);
     }
@@ -287,7 +273,7 @@ export function WorldsView() {
             ref={newNameInputRef}
             class="wv-input"
             type="text"
-            placeholder="新しい世界観の名前"
+            placeholder={text.newNamePlaceholder}
             value={newName}
             onInput={(e) => setNewName(inputValue(e))}
             onKeyDown={(e) => {
@@ -296,7 +282,7 @@ export function WorldsView() {
           />
           <button class="wv-btn wv-btn-accent" type="button" onClick={handleCreate} disabled={!newName.trim()}>
             <Plus size={16} />
-            作成
+            {firstRun.create}
           </button>
         </div>
 
@@ -312,8 +298,8 @@ export function WorldsView() {
                 <Globe size={18} />
               </span>
               <span class="wv-list-meta">
-                <span class="wv-list-name">{w.name || "無題の世界"}</span>
-                <span class="wv-list-summary">{w.description || "（説明なし）"}</span>
+                <span class="wv-list-name">{w.name || text.unnamed}</span>
+                <span class="wv-list-summary">{w.description || text.noDescription}</span>
               </span>
             </button>
           ))}
@@ -343,7 +329,7 @@ export function WorldsView() {
                 </button>
               </>
             ) : (
-              <p>左のリストから世界観を選ぶか、新しく作成してください。</p>
+              <p>{text.selectPrompt}</p>
             )}
           </div>
         ) : (
@@ -351,19 +337,19 @@ export function WorldsView() {
             <header class="wv-panel-head">
               <div class="wv-panel-title">
                 <Globe size={22} />
-                <h2>{draft.name || "無題の世界"}</h2>
+                <h2>{draft.name || text.unnamed}</h2>
               </div>
               <div class="wv-panel-actions">
-                <span class="wv-autosave-hint">変更は自動保存されます</span>
+                <span class="wv-autosave-hint">{text.autosave}</span>
                 <button class="wv-btn wv-btn-danger" type="button" onClick={handleDelete}>
                   <Trash2 size={16} />
-                  削除
+                  {text.delete}
                 </button>
               </div>
             </header>
 
             <div class="wv-field">
-              <label class="wv-label">名前</label>
+              <label class="wv-label">{text.name}</label>
               <input
                 class="wv-input"
                 type="text"
@@ -374,12 +360,12 @@ export function WorldsView() {
 
             <div class="wv-field">
               <div class="wv-field-head">
-                <label class="wv-label">説明</label>
+                <label class="wv-label">{text.description}</label>
                 <div class="wv-desc-actions">
                   {!draft.description.trim() && (
                     <button class="wv-btn wv-btn-sm wv-btn-tonal" type="button" onClick={handleInsertTemplate}>
                       <FileText size={14} />
-                      テンプレートを挿入
+                      {text.insertTemplate}
                     </button>
                   )}
                   <button
@@ -389,14 +375,14 @@ export function WorldsView() {
                     disabled={enrichBusy}
                   >
                     {enrichBusy ? <span class="spinner" /> : <Sparkles size={14} />}
-                    {enrichBusy ? "ふくらませ中..." : "AIでふくらませる"}
+                    {enrichBusy ? text.enriching : text.enrich}
                   </button>
                 </div>
               </div>
               <textarea
                 class="wv-textarea"
                 rows={16}
-                placeholder="時代、場所、社会、雰囲気、ルールなど自由に記述してください"
+                placeholder={text.descriptionPlaceholder}
                 value={draft.description}
                 onInput={(e) => updateDraft("description", inputValue(e))}
               />
@@ -406,13 +392,13 @@ export function WorldsView() {
             <div class="wv-field">
               <label class="wv-label wv-label-icon">
                 <Users size={14} />
-                所属キャラクター
+                {text.members}
               </label>
               {members.length === 0 ? (
                 <div class="wv-empty-state wv-empty-state-inline">
                   <Users size={18} />
                   <p class="wv-empty wv-empty-inline">
-                    この世界観を使うキャラクターはまだいません。キャラクター画面の「世界観」欄で選べます。
+                    {text.noMembers}
                   </p>
                 </div>
               ) : (
@@ -420,7 +406,7 @@ export function WorldsView() {
                   {members.map((c) => (
                     <div key={c.id} class="wv-member">
                       <CharacterAvatar decorative character={c} size={48} />
-                      <span class="wv-member-name">{c.sheet.name || "無名のキャラクター"}</span>
+                      <span class="wv-member-name">{c.sheet.name || text.unnamedCharacter}</span>
                     </div>
                   ))}
                 </div>

@@ -474,6 +474,15 @@
     width: 220px;
   }
 
+  /* Let the create button wrap so the name placeholder stays readable. */
+  .wv-create {
+    flex-wrap: wrap;
+  }
+
+  .wv-create .wv-input {
+    flex-basis: 140px;
+  }
+
   .wv-panel {
     margin: var(--space-3);
   }

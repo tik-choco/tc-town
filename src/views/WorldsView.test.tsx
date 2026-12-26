@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/preact
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AppSettingsProvider } from "../hooks/useAppSettings";
 import firstRunMessages from "../i18n/firstRun.json";
+import worldsMessages from "../i18n/worlds.json";
 import storageMessages from "../i18n/worldsStorage.json";
 import { LANGUAGES, loadAppSettings, type Language } from "../lib/appSettings";
 import { requestChatCompletion } from "../lib/llm";
@@ -54,6 +55,7 @@ function renderView(language: Language) {
 
 describe.each(LANGUAGES)("WorldsView (%s)", (language) => {
   const firstRun = firstRunMessages[language];
+  const text = worldsMessages[language];
   const storageText = storageMessages[language];
 
   it("shows an empty state with a create action when there are no worlds", () => {
@@ -61,16 +63,16 @@ describe.each(LANGUAGES)("WorldsView (%s)", (language) => {
     expect(screen.getByText(firstRun.worlds)).toBeTruthy();
     const create = screen.getByRole("button", { name: firstRun.createWorld });
     fireEvent.click(create);
-    expect(document.activeElement).toBe(screen.getByPlaceholderText("新しい世界観の名前"));
+    expect(document.activeElement).toBe(screen.getByPlaceholderText(text.newNamePlaceholder));
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("explains a failed save instead of losing the new world", () => {
     renderView(language);
     storage.failWrites = true;
-    const input = screen.getByPlaceholderText("新しい世界観の名前") as HTMLInputElement;
+    const input = screen.getByPlaceholderText(text.newNamePlaceholder) as HTMLInputElement;
     fireEvent.input(input, { target: { value: "Harbor" } });
-    fireEvent.click(screen.getByText("作成"));
+    fireEvent.click(screen.getByRole("button", { name: firstRun.create }));
 
     expect(screen.getByRole("alert").textContent).toBe(storageText.saveError);
     expect(input.value).toBe("Harbor");
@@ -78,7 +80,7 @@ describe.each(LANGUAGES)("WorldsView (%s)", (language) => {
 
     // Once storage works again, retrying succeeds and clears the error.
     storage.failWrites = false;
-    fireEvent.click(screen.getByText("作成"));
+    fireEvent.click(screen.getByRole("button", { name: firstRun.create }));
     expect(screen.queryByRole("alert")).toBeNull();
     expect(listWorlds().map((world) => world.name)).toEqual(["Harbor"]);
   });
@@ -88,6 +90,40 @@ describe.each(LANGUAGES)("WorldsView (%s)", (language) => {
     storage.failReads = true;
     renderView(language);
     expect(screen.getByRole("alert").textContent).toBe(storageText.loadError);
+  });
+
+  it("labels the editor, template and delete confirmation in the selected language", () => {
+    const world = createWorld("$& Harbor");
+    renderView(language);
+    const shown = [
+      text.noDescription, text.autosave, text.name, text.description,
+      text.enrich, text.members, text.noMembers,
+    ];
+    for (const label of shown) expect(screen.getByText(label)).toBeTruthy();
+    // Outside Japanese, no kana may be left anywhere on the screen.
+    if (language !== "ja") expect(document.body.innerHTML).not.toMatch(/[\u3040-\u30ff]/);
+
+    fireEvent.click(screen.getByRole("button", { name: text.insertTemplate }));
+    const description = screen.getByPlaceholderText(text.descriptionPlaceholder) as HTMLTextAreaElement;
+    expect(description.value).toBe(text.descriptionTemplate);
+
+    const confirm = vi.fn(() => false);
+    vi.stubGlobal("confirm", confirm);
+    fireEvent.click(screen.getByRole("button", { name: text.delete }));
+    expect(confirm).toHaveBeenCalledWith(text.deleteConfirm.replace("{name}", () => "$& Harbor"));
+    expect(getWorld(world.id)).toBeTruthy();
+
+    confirm.mockReturnValue(true);
+    fireEvent.click(screen.getByRole("button", { name: text.delete }));
+    expect(getWorld(world.id)).toBeUndefined();
+  });
+
+  it("explains a failed AI expansion", async () => {
+    createWorld("Harbor");
+    vi.mocked(requestChatCompletion).mockRejectedValueOnce(new Error("dummy failure"));
+    renderView(language);
+    fireEvent.click(screen.getByRole("button", { name: text.enrich }));
+    expect(await screen.findByText(text.enrichError.replace("{error}", "dummy failure"))).toBeTruthy();
   });
 });
 
@@ -101,7 +137,7 @@ describe("WorldsView description generation", () => {
     vi.mocked(requestChatCompletion).mockReturnValueOnce(new Promise((resolve) => {
       resolveResponse = resolve;
     }));
-    fireEvent.click(screen.getByRole("button", { name: "AIでふくらませる" }));
+    fireEvent.click(screen.getByRole("button", { name: worldsMessages.en.enrich }));
 
     return async () => {
       await act(async () => resolveResponse("Generated description"));
@@ -131,7 +167,7 @@ describe("WorldsView description generation", () => {
     renderView("en");
 
     const finishGeneration = startGeneration();
-    const description = screen.getByPlaceholderText("時代、場所、社会、雰囲気、ルールなど自由に記述してください");
+    const description = screen.getByPlaceholderText(worldsMessages.en.descriptionPlaceholder);
     fireEvent.input(description, { target: { value: "Handwritten description" } });
     await finishGeneration();
 
@@ -142,7 +178,7 @@ describe("WorldsView description generation", () => {
     const world = createWorld("Harbor");
     renderView("en");
 
-    const description = screen.getByPlaceholderText("時代、場所、社会、雰囲気、ルールなど自由に記述してください");
+    const description = screen.getByPlaceholderText(worldsMessages.en.descriptionPlaceholder);
     fireEvent.input(description, { target: { value: "Original description" } });
     const finishGeneration = startGeneration();
     await act(async () => {
