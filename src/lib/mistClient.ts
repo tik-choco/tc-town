@@ -38,28 +38,6 @@ export {
 export { EVENT_RAW, storage_add, storage_get, storage_kv_set, storage_kv_get, storage_kv_delete };
 export type { MediaEventPayload };
 
-import type { SharedStorageBackend } from "../crypto/didIdentity";
-
-const SHARED_STORAGE_NAME = "tc-shared";
-
-/**
- * Wraps mistlib's storage_add/storage_get as a SharedStorageBackend for
- * ensureSharedDidIdentity(). Must only be used after getNode() has resolved
- * (mistlib's wasm runtime needs to be initialized first).
- */
-export function createMistStorageBackend(): SharedStorageBackend {
-  return {
-    store: (bytes) => storage_add(SHARED_STORAGE_NAME, bytes),
-    retrieve: async (cid) => {
-      try {
-        return await storage_get(cid);
-      } catch {
-        return undefined;
-      }
-    },
-  };
-}
-
 // Persistent id for this participant's mist node. This is the *pre-existing*
 // key network.ts already used for its @tik-choco/mistai node id
 // (`nodeIdStorageKey`) before mistClient.ts existed; reusing it here (rather

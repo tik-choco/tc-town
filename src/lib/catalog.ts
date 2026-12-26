@@ -111,6 +111,8 @@ export async function publishCharacter(
 ): Promise<PublishState> {
   const character = getCharacter(characterId);
   if (!character) throw new Error(`catalog: character not found: ${characterId}`);
+  // Fail before anything is recorded or uploaded if the DID can't be read.
+  if (visibility === "public") await ensureDidIdentity();
 
   const file = await buildCharacterExportFile(character);
   let exportedCharacter = file.characters[0];
@@ -204,6 +206,8 @@ export async function publishCharacter(
 export async function unpublishCharacter(characterId: string): Promise<void> {
   const existing = getPublishState(characterId);
   if (!existing) return;
+  // Fail before the local state changes if the DID can't be read.
+  if (existing.visibility === "public") await ensureDidIdentity();
   removePublishState(characterId);
   clearRepublishBaseline(characterId);
 
@@ -385,11 +389,12 @@ export async function connectCatalog(): Promise<void> {
     // Ask once, after the wire listener above has had time to be registered.
     setTimeout(() => {
       if (generation !== connectionGeneration) return;
-      void ensureDidIdentity().then((identity) => {
+      // Receivers don't use fromId, so browsing still works without a readable DID.
+      void ensureDidIdentity().then((identity) => identity.did, () => "").then((fromId) => {
         if (generation !== connectionGeneration) return;
         const request: CatalogHistoryRequestWire = {
           type: "tc-town:catalog-history-request",
-          fromId: identity.did,
+          fromId,
           timestamp: Date.now(),
         };
         node.sendMessage(null, request, DELIVERY_RELIABLE, CATALOG_ROOM_ID);

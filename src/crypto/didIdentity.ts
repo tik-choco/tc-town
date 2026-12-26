@@ -2,76 +2,31 @@ import { createDidIdentity, parseStoredDidIdentity, type DidIdentity } from '@ti
 
 type JsonStorage = Pick<Storage, 'getItem' | 'setItem'>
 
-export type SharedStorageBackend = {
-  store(bytes: Uint8Array): Promise<string>
-  retrieve(cid: string): Promise<Uint8Array | undefined>
-}
-
+// The `<app>-did-identity-v1` name is a cross-app contract: when the user
+// agrees to replace a DID, mistseed rewrites every such key holding the old one.
 const identityKey = 'tc-town-did-identity-v1'
-/** Shared (non app-namespaced) localStorage key pointing at the identity record's mistlib storage CID. */
-const sharedIdentityCidKey = 'tc-shared-did-identity-cid-v1'
-const jsonEncoder = new TextEncoder()
-const jsonDecoder = new TextDecoder()
-export function loadStoredDidIdentity(storage: JsonStorage = localStorage): DidIdentity | undefined {
-  try {
-    return parseStoredDidIdentity(storage.getItem(identityKey))
-  } catch {
-    return undefined
-  }
-}
 
-export async function ensureDidIdentity(storage: JsonStorage = localStorage): Promise<DidIdentity> {
-  const stored = loadStoredDidIdentity(storage)
-  if (stored) return stored
-  const identity = await createDidIdentity()
-  storage.setItem(identityKey, JSON.stringify(identity))
+/** Undefined only when nothing is stored. Throws, without the stored content, when a record exists but is unreadable. */
+function loadStoredDidIdentity(storage: JsonStorage): DidIdentity | undefined {
+  const raw = storage.getItem(identityKey)
+  if (!raw?.trim()) return undefined
+  const identity = parseStoredDidIdentity(raw)
+  if (!identity) throw new Error('The stored DID identity is unreadable')
   return identity
 }
 
 /**
- * Resolves the shared cross-app DID identity: the shared mistlib storage
- * record first (via its CID pointer), then this app's local mirror
- * (promoted to the shared store), then a freshly minted identity. Persists
- * the result back to the local mirror so `ensureDidIdentity()` callers
- * elsewhere in the app converge on it. Never throws: backend failures fall
- * back to the local-only behavior of `ensureDidIdentity()`.
+ * This app's DID, created on first use. Reads storage on every call so a
+ * replaced DID is picked up, and never overwrites an existing record: it may
+ * be the only copy of the key. The private key stays in this app's localStorage.
  */
-export async function ensureSharedDidIdentity(
-  options: { backend?: SharedStorageBackend; storage?: JsonStorage } = {},
-): Promise<DidIdentity> {
-  const storage = options.storage ?? localStorage
-  const backend = options.backend
-
-  if (backend) {
-    try {
-      const fromShared = await readIdentityViaBackend(backend, storage)
-      if (fromShared) {
-        storage.setItem(identityKey, JSON.stringify(fromShared))
-        return fromShared
-      }
-
-      const local = loadStoredDidIdentity(storage)
-      const identity = local ?? (await createDidIdentity())
-      await writeIdentityViaBackend(backend, storage, identity)
-      storage.setItem(identityKey, JSON.stringify(identity))
-      return identity
-    } catch {
-      // Shared store unreachable or corrupt; fall through to local-only behavior.
-    }
-  }
-
-  return ensureDidIdentity(storage)
-}
-
-async function readIdentityViaBackend(backend: SharedStorageBackend, storage: JsonStorage): Promise<DidIdentity | undefined> {
-  const cid = storage.getItem(sharedIdentityCidKey)?.trim()
-  if (!cid) return undefined
-  const bytes = await backend.retrieve(cid)
-  if (!bytes) return undefined
-  return parseStoredDidIdentity(jsonDecoder.decode(bytes))
-}
-
-async function writeIdentityViaBackend(backend: SharedStorageBackend, storage: JsonStorage, identity: DidIdentity): Promise<void> {
-  const cid = await backend.store(jsonEncoder.encode(JSON.stringify(identity)))
-  storage.setItem(sharedIdentityCidKey, cid)
+export async function ensureDidIdentity(storage: JsonStorage = localStorage): Promise<DidIdentity> {
+  const stored = loadStoredDidIdentity(storage)
+  if (stored) return stored
+  const created = await createDidIdentity()
+  // Another caller or tab may have stored one while the key was generated.
+  const winner = loadStoredDidIdentity(storage)
+  if (winner) return winner
+  storage.setItem(identityKey, JSON.stringify(created))
+  return created
 }
