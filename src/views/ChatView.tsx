@@ -14,11 +14,13 @@ import {
   GraduationCap,
   ClipboardCheck,
 } from "lucide-preact";
-import type { Character, CharacterSheet, ChatMessage } from "../types";
+import type { Character, ChatMessage } from "../types";
 import { CharacterAvatar } from "../components/CharacterAvatar";
 import { aiMessages } from "../i18n/ai";
+import chatMessages from "../i18n/chat.json";
+import axisMessages from "../i18n/evaluationAxes.json";
 import firstRunMessages from "../i18n/firstRun.json";
-import { loadAppSettings } from "../lib/appSettings";
+import { loadAppSettings, type Language } from "../lib/appSettings";
 import { listCharacters, subscribeCharacters } from "../lib/characterStorage";
 import { loadProviderSettings } from "../lib/llmSettings";
 import { requestNavigate } from "../lib/navigation";
@@ -26,6 +28,8 @@ import { growFromConversation } from "../lib/growth";
 import { fingerprint, TRANSCRIPT_EVENT_KEY } from '../lib/vault/changeTracker';
 import {
   ConversationEngine,
+  DEFAULT_SESSION_TITLE,
+  UNTITLED_SESSION_TITLE,
   USER_SPEAKER_ID,
   listSessions,
   getSession,
@@ -80,17 +84,18 @@ function takeInitialSessionId(sessions: ConversationSessionMeta[]): string | nul
 // across the transcript. The user gets the brand accent.
 const SPEAKER_HUES = [212, 152, 22, 280, 340, 48, 190, 110];
 
-// Japanese labels for the sheet fields the growth flow may update, used in the
-// "learned from this conversation" note.
-const SHEET_FIELD_LABELS: Record<keyof CharacterSheet, string> = {
-  name: "名前",
-  summary: "ひとこと説明",
-  persona: "人物・背景",
-  speechStyle: "話し方",
-  likes: "好き・嫌い",
-  relationships: "人間関係",
-  notes: "メモ",
-};
+/** Fills `{name}` placeholders. Values are inserted as-is, so "$" or braces in them are safe. */
+function fill(template: string, values: Record<string, string | number>): string {
+  return template.replace(/\{(\w+)\}/g, (match, key: string) => String(values[key] ?? match));
+}
+
+// Automatic titles are stored in Japanese. Translate them only for display so
+// the saved conversation data stays the same in every language.
+function sessionTitle(title: string, language: Language): string {
+  if (title === DEFAULT_SESSION_TITLE) return chatMessages[language].newConversation;
+  if (title === UNTITLED_SESSION_TITLE) return chatMessages[language].untitled;
+  return title;
+}
 
 function speakerColor(speakerId: string): string {
   if (speakerId === USER_SPEAKER_ID) return "var(--accent)";
@@ -103,6 +108,7 @@ function speakerColor(speakerId: string): string {
 export function ChatView() {
   const { language } = loadAppSettings();
   const messages = aiMessages(language);
+  const text = chatMessages[language];
   const [sessions, setSessions] = useState<ConversationSessionMeta[]>(() => listSessions());
   const [activeId, setActiveId] = useState<string | null>(() => takeInitialSessionId(listSessions()));
   const [characters, setCharacters] = useState<Character[]>(() => listCharacters());
@@ -249,17 +255,18 @@ export function ChatView() {
     <div class="tc-chat">
       <aside class="tc-chat-sidebar">
         <div class="tc-chat-sidebar-head">
-          <span>会話</span>
-          <button class="tc-chat-icon-btn" title="新しい会話" onClick={handleNewSession}>
+          <span>{text.title}</span>
+          <button class="tc-chat-icon-btn" title={text.newConversation} onClick={handleNewSession}>
             <MessageSquarePlus size={18} />
           </button>
         </div>
         <ul class="tc-chat-session-list">
-          {sessions.length === 0 && <li class="tc-chat-empty">会話がありません</li>}
+          {sessions.length === 0 && <li class="tc-chat-empty">{text.empty}</li>}
           {sessions.map((s) => (
             <SessionRow
               key={s.id}
               session={s}
+              language={language}
               active={s.id === activeId}
               onSelect={() => setActiveId(s.id)}
               onDelete={() => handleDeleteSession(s.id)}
@@ -275,6 +282,7 @@ export function ChatView() {
       {engine && state ? (
         <ChatRoom
           engine={engine}
+          language={language}
           state={state}
           characters={characters}
           guidance={guidance}
@@ -282,15 +290,15 @@ export function ChatView() {
         />
       ) : sessionLoading ? (
         <div class="tc-chat-placeholder">
-          <p>読み込み中...</p>
+          <p>{text.loading}</p>
         </div>
       ) : guidance ? (
         <div class="tc-chat-placeholder">{guidance}</div>
       ) : (
         <div class="tc-chat-placeholder">
-          <p>会話を選択するか、新しい会話を作成してください。</p>
+          <p>{text.selectPrompt}</p>
           <button class="tc-chat-btn tc-chat-btn-accent" onClick={handleNewSession}>
-            <MessageSquarePlus size={16} /> 新しい会話
+            <MessageSquarePlus size={16} /> {text.newConversation}
           </button>
         </div>
       )}
@@ -300,47 +308,53 @@ export function ChatView() {
 
 function SessionRow(props: {
   session: ConversationSessionMeta;
+  language: Language;
   active: boolean;
   onSelect: () => void;
   onDelete: () => void;
   onRename: (title: string) => void;
 }) {
   const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState(props.session.title);
+  const text = chatMessages[props.language];
+  const title = sessionTitle(props.session.title, props.language);
+  const [draft, setDraft] = useState(title);
+
+  // Saving an untouched automatic title must not store its translation.
+  const save = () => {
+    props.onRename(draft === title ? props.session.title : draft);
+    setEditing(false);
+  };
 
   if (editing) {
     return (
       <li class="tc-chat-session-row editing">
         <input
           class="tc-chat-input"
+          aria-label={text.conversationName}
           value={draft}
           autoFocus
           onInput={(e) => setDraft((e.target as HTMLInputElement).value)}
           onKeyDown={(e) => {
             if (e.key === "Enter") {
-              props.onRename(draft);
-              setEditing(false);
+              save();
             } else if (e.key === "Escape") {
-              setDraft(props.session.title);
+              setDraft(title);
               setEditing(false);
             }
           }}
         />
         <button
           class="tc-chat-icon-btn"
-          title="保存"
-          onClick={() => {
-            props.onRename(draft);
-            setEditing(false);
-          }}
+          title={text.save}
+          onClick={save}
         >
           <Check size={15} />
         </button>
         <button
           class="tc-chat-icon-btn"
-          title="キャンセル"
+          title={text.cancel}
           onClick={() => {
-            setDraft(props.session.title);
+            setDraft(title);
             setEditing(false);
           }}
         >
@@ -353,20 +367,20 @@ function SessionRow(props: {
   return (
     <li class={`tc-chat-session-row${props.active ? " active" : ""}`}>
       <button class="tc-chat-session-main" onClick={props.onSelect}>
-        <span class="tc-chat-session-title">{props.session.title}</span>
-        <span class="tc-chat-session-meta">{props.session.participantIds.length}人</span>
+        <span class="tc-chat-session-title">{title}</span>
+        <span class="tc-chat-session-meta">{fill(text.participantCount, { count: props.session.participantIds.length })}</span>
       </button>
       <button
         class="tc-chat-icon-btn"
-        title="名前を変更"
+        title={text.rename}
         onClick={() => {
-          setDraft(props.session.title);
+          setDraft(title);
           setEditing(true);
         }}
       >
         <Pencil size={14} />
       </button>
-      <button class="tc-chat-icon-btn danger" title="削除" onClick={props.onDelete}>
+      <button class="tc-chat-icon-btn danger" title={text.delete} onClick={props.onDelete}>
         <Trash2 size={14} />
       </button>
     </li>
@@ -375,12 +389,14 @@ function SessionRow(props: {
 
 function ChatRoom(props: {
   engine: ConversationEngine;
+  language: Language;
   state: EngineState;
   characters: Character[];
   guidance: VNode | null;
   onParticipantsChanged: () => void;
 }) {
-  const { engine, state, characters } = props;
+  const { engine, language, state, characters } = props;
+  const text = chatMessages[language];
   const [input, setInput] = useState("");
   const [pickerOpen, setPickerOpen] = useState(false);
   const [learnOpen, setLearnOpen] = useState(false);
@@ -455,10 +471,10 @@ function ChatRoom(props: {
 
   const handleSend = () => {
     if (!canSend) return;
-    const text = input;
+    const message = input;
     setInput("");
     // Every participant responds in turn order.
-    void engine.sendUserMessage(text, state.session.participantIds);
+    void engine.sendUserMessage(message, state.session.participantIds);
   };
 
   const toggleParticipant = (id: string) => {
@@ -489,13 +505,13 @@ function ChatRoom(props: {
     try {
       const { changed } = await growFromConversation(character, recent);
       if (changed.length === 0) {
-        setLearnNote(`${character.sheet.name}: この会話から新しく学べることはありませんでした。`);
+        setLearnNote(fill(text.learnNothing, { name: character.sheet.name }));
       } else {
-        const labels = changed.map((k) => SHEET_FIELD_LABELS[k]).join("、");
-        setLearnNote(`${character.sheet.name}のシートを更新しました（${labels}）。`);
+        const fields = changed.map((k) => text[`field_${k}`]).join(text.fieldSeparator);
+        setLearnNote(fill(text.learnUpdated, { name: character.sheet.name, fields }));
       }
     } catch (err) {
-      setLearnNote(`学習に失敗しました: ${err instanceof Error ? err.message : String(err)}`);
+      setLearnNote(fill(text.learnError, { error: err instanceof Error ? err.message : String(err) }));
     } finally {
       setLearnBusy(false);
     }
@@ -507,7 +523,7 @@ function ChatRoom(props: {
         <div class="tc-chat-participants" onClick={() => setPickerOpen((v) => !v)} role="button">
           <Users size={16} />
           {participants.length === 0 ? (
-            <span class="tc-chat-muted">キャラクター未選択</span>
+            <span class="tc-chat-muted">{text.noneSelected}</span>
           ) : (
             participants.map((c) => (
               <span key={c.id} class="tc-chat-chip" style={{ borderColor: speakerColor(c.id) }}>
@@ -519,8 +535,8 @@ function ChatRoom(props: {
 
         <div class="tc-chat-room-actions">
           {state.autoRunning ? (
-            <span class="tc-chat-turncap" title="残り自動ターン">
-              残り {state.autoTurnsRemaining}/{state.maxAutoTurns}
+            <span class="tc-chat-turncap" title={text.turnsLeftHint}>
+              {fill(text.turnsLeft, { left: state.autoTurnsRemaining, max: state.maxAutoTurns })}
             </span>
           ) : null}
           <button
@@ -533,38 +549,38 @@ function ChatRoom(props: {
             }
             title={
               participants.length === 0
-                ? "キャラクターを選択してください"
-                : "この会話からキャラクターが学習します"
+                ? text.selectCharacter
+                : text.learnHint
             }
             onClick={() => setLearnOpen((v) => !v)}
           >
             {learnBusy ? <span class="spinner" /> : <GraduationCap size={15} />}
-            会話から学習
+            {text.learn}
           </button>
           <button
             class="tc-chat-btn"
             disabled={state.session.transcript.length === 0 || state.busy}
-            title="この会話をLLMで評価"
+            title={text.evaluateHint}
             onClick={() => setEvalOpen((v) => !v)}
           >
             <ClipboardCheck size={15} />
-            評価
+            {text.evaluate}
           </button>
           <button
             class={`tc-chat-btn${state.autoRunning ? " tc-chat-btn-danger" : " tc-chat-btn-accent"}`}
             disabled={participants.length < 2}
-            title={participants.length < 2 ? "2人以上必要です" : "自動会話"}
+            title={participants.length < 2 ? text.autoNeedsTwo : text.auto}
             onClick={() => (state.autoRunning ? engine.stopAuto() : void engine.startAuto())}
           >
             {state.autoRunning ? <Square size={15} /> : <Play size={15} />}
-            自動会話
+            {text.auto}
           </button>
         </div>
       </header>
 
       {learnOpen && participants.length > 0 && (
         <div class="tc-chat-picker">
-          <div class="tc-chat-picker-head">この会話から学習するキャラクター</div>
+          <div class="tc-chat-picker-head">{text.learnPick}</div>
           <div class="tc-chat-picker-grid">
             {participants.map((c) => (
               <button
@@ -584,7 +600,7 @@ function ChatRoom(props: {
       {learnNote && (
         <div class="tc-chat-note">
           <span>{learnNote}</span>
-          <button class="tc-chat-icon-btn" title="閉じる" onClick={() => setLearnNote(null)}>
+          <button class="tc-chat-icon-btn" title={text.close} onClick={() => setLearnNote(null)}>
             <X size={14} />
           </button>
         </div>
@@ -593,21 +609,21 @@ function ChatRoom(props: {
       {evalOpen && (
         <div class="tc-eval-panel">
           <div class="tc-eval-panel-head">
-            <span class="tc-eval-panel-title">会話評価</span>
+            <span class="tc-eval-panel-title">{text.evaluationTitle}</span>
             <button
               class="tc-chat-btn tc-chat-btn-accent"
               disabled={evalBusy || state.session.transcript.length === 0}
               onClick={() => void handleEvaluate()}
             >
               {evalBusy ? <span class="spinner" /> : <ClipboardCheck size={14} />}
-              {evalBusy ? "評価中..." : "評価を実行"}
+              {evalBusy ? text.evaluating : text.runEvaluation}
             </button>
           </div>
 
           {evalHistory.length > 1 && (
             <div class="tc-eval-history">
               <label class="tc-eval-history-label" for="tc-eval-history-select">
-                履歴
+                {text.history}
               </label>
               <select
                 id="tc-eval-history-select"
@@ -617,22 +633,22 @@ function ChatRoom(props: {
               >
                 {evalHistory.map((rec) => (
                   <option key={rec.id} value={rec.id}>
-                    {new Date(rec.evaluatedAt).toLocaleString("ja-JP")}
+                    {new Date(rec.evaluatedAt).toLocaleString(language)}
                   </option>
                 ))}
               </select>
             </div>
           )}
 
-          {evalError && <div class="tc-eval-error">評価に失敗しました: {evalError}</div>}
+          {evalError && <div class="tc-eval-error">{fill(text.evaluationError, { error: evalError })}</div>}
 
           {selectedEvaluation ? (
-            <EvaluationResult record={selectedEvaluation} />
+            <EvaluationResult record={selectedEvaluation} language={language} />
           ) : (
             !evalBusy &&
             !evalError && (
               <div class="tc-eval-empty">
-                まだ評価がありません。「評価を実行」を押してください。
+                {text.noEvaluation}
               </div>
             )
           )}
@@ -641,8 +657,8 @@ function ChatRoom(props: {
 
       {pickerOpen && (
         <div class="tc-chat-picker">
-          <div class="tc-chat-picker-head">参加キャラクター</div>
-          {characters.length === 0 && <div class="tc-chat-empty">キャラクターがいません</div>}
+          <div class="tc-chat-picker-head">{text.participants}</div>
+          {characters.length === 0 && <div class="tc-chat-empty">{text.noCharacters}</div>}
           <div class="tc-chat-picker-grid">
             {characters.map((c) => {
               const selected = state.session.participantIds.includes(c.id);
@@ -665,11 +681,11 @@ function ChatRoom(props: {
       <div class="tc-chat-transcript" ref={scrollRef}>
         {state.session.transcript.length === 0 && !state.streaming && !props.guidance && (
           <div class="tc-chat-empty-transcript">
-            メッセージを送るか、「自動会話」でキャラクター同士の会話を始めましょう。
+            {text.startHint}
           </div>
         )}
         {state.session.transcript.map((entry) => (
-          <MessageBubble key={entry.id} entry={entry} charById={charById} />
+          <MessageBubble key={entry.id} entry={entry} charById={charById} language={language} />
         ))}
         {state.streaming && (
           <StreamingBubble
@@ -686,7 +702,7 @@ function ChatRoom(props: {
       <div class="tc-chat-composer">
         <textarea
           class="tc-chat-textarea"
-          placeholder="メッセージを入力..."
+          placeholder={text.inputPlaceholder}
           value={input}
           rows={1}
           onInput={(e) => setInput((e.target as HTMLTextAreaElement).value)}
@@ -701,7 +717,7 @@ function ChatRoom(props: {
           class="tc-chat-btn tc-chat-btn-accent tc-chat-send"
           disabled={!canSend}
           onClick={handleSend}
-          title="送信"
+          title={text.send}
         >
           <SendHorizontal size={16} />
         </button>
@@ -710,11 +726,12 @@ function ChatRoom(props: {
   );
 }
 
-function MessageBubble(props: { entry: TranscriptEntry; charById: Map<string, Character> }) {
+function MessageBubble(props: { entry: TranscriptEntry; charById: Map<string, Character>; language: Language }) {
   const { entry, charById } = props;
+  const text = chatMessages[props.language];
   const isUser = entry.speakerId === USER_SPEAKER_ID;
   const character = charById.get(entry.speakerId);
-  const name = isUser ? "ユーザー" : character?.sheet.name ?? "不明";
+  const name = isUser ? text.user : character?.sheet.name ?? text.unknown;
   const color = speakerColor(entry.speakerId);
 
   return (
@@ -765,8 +782,10 @@ function StreamingBubble(props: {
 
 // Renders one evaluation record: per-axis dot meters, notes, and latency.
 // Scores of 0 mean the judge couldn't parse a rating for that axis, shown as "—".
-function EvaluationResult(props: { record: EvaluationRecord }) {
-  const { record } = props;
+function EvaluationResult(props: { record: EvaluationRecord; language: Language }) {
+  const { record, language } = props;
+  const text = chatMessages[language];
+  const axes: Record<string, string> = axisMessages[language];
 
   const validScores = CONVERSATION_AXES.map((axis) => record.scores[axis.key] ?? 0).filter(
     (score) => score > 0,
@@ -779,16 +798,16 @@ function EvaluationResult(props: { record: EvaluationRecord }) {
   return (
     <div class="tc-eval-result">
       <div class="tc-eval-summary">
-        <span class="tc-eval-average">平均スコア {average !== null ? average.toFixed(1) : "—"} / 5</span>
-        <span class="tc-eval-time">{new Date(record.evaluatedAt).toLocaleString("ja-JP")}</span>
+        <span class="tc-eval-average">{fill(text.averageScore, { score: average !== null ? average.toFixed(1) : "—" })}</span>
+        <span class="tc-eval-time">{new Date(record.evaluatedAt).toLocaleString(language)}</span>
       </div>
 
       <ul class="tc-eval-axes">
         {CONVERSATION_AXES.map((axis) => {
           const score = record.scores[axis.key] ?? 0;
           return (
-            <li key={axis.key} class="tc-eval-axis-row" title={axis.rubric}>
-              <span class="tc-eval-axis-label">{axis.label}</span>
+            <li key={axis.key} class="tc-eval-axis-row" title={axes[`${axis.key}_rubric`]}>
+              <span class="tc-eval-axis-label">{axes[axis.key]}</span>
               <span class="tc-eval-dots">
                 {[1, 2, 3, 4, 5].map((n) => (
                   <span key={n} class={`tc-eval-dot${score >= n ? " filled" : ""}`} />
@@ -804,7 +823,7 @@ function EvaluationResult(props: { record: EvaluationRecord }) {
 
       {record.averageLatencySeconds !== null && (
         <div class="tc-eval-latency">
-          平均応答 {record.averageLatencySeconds.toFixed(1)} 秒
+          {fill(text.averageLatency, { seconds: record.averageLatencySeconds.toFixed(1) })}
         </div>
       )}
     </div>

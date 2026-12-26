@@ -13,6 +13,8 @@
 // CharacterAvatar's `speaking` flag, without the engine importing any UI.
 
 import type { Character, ChatMessage } from "../types";
+import chatMessages from "../i18n/chat.json";
+import { loadAppSettings } from "./appSettings";
 import { requestChatCompletion } from "./llm";
 import { listCharacters, getCharacter, toPersonaPrompt } from "./characterStorage";
 import { getWorld } from "./worlds";
@@ -48,6 +50,10 @@ export interface TranscriptEntry {
 }
 
 export const USER_SPEAKER_ID = "user";
+
+/** Automatic titles. Kept in Japanese in stored data; the view translates them for display. */
+export const DEFAULT_SESSION_TITLE = "新しい会話";
+export const UNTITLED_SESSION_TITLE = "無題の会話";
 
 export interface ConversationSession {
   id: string;
@@ -150,7 +156,7 @@ function coerceSessionMeta(value: unknown): ConversationSessionMeta | null {
   const now = Date.now();
   return {
     id: s.id,
-    title: typeof s.title === "string" && s.title.trim() ? s.title : "無題の会話",
+    title: typeof s.title === "string" && s.title.trim() ? s.title : UNTITLED_SESSION_TITLE,
     participantIds,
     createdAt: typeof s.createdAt === "number" ? s.createdAt : now,
     updatedAt: typeof s.updatedAt === "number" ? s.updatedAt : now,
@@ -336,7 +342,7 @@ export function createSession(title?: string, participantIds: string[] = []): Co
   const now = Date.now();
   const session: ConversationSession = {
     id: newId(),
-    title: title && title.trim() ? title.trim() : "新しい会話",
+    title: title && title.trim() ? title.trim() : DEFAULT_SESSION_TITLE,
     participantIds: [...participantIds],
     transcript: [],
     createdAt: now,
@@ -644,7 +650,7 @@ export class ConversationEngine {
     const map = this.characterMap();
     const character = map.get(speakerId);
     if (!character) {
-      this.error = "キャラクターが見つかりません。";
+      this.error = chatMessages[loadAppSettings().language].characterNotFound;
       this.emit();
       return false;
     }
@@ -760,7 +766,7 @@ export class ConversationEngine {
     if (this.autoRunning) return;
     const map = this.characterMap();
     if (this.participantCharacters(map).length < 2) {
-      this.error = "自動会話には2人以上のキャラクターが必要です。";
+      this.error = chatMessages[loadAppSettings().language].autoNeedsTwoError;
       this.emit();
       return;
     }

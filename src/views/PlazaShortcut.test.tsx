@@ -341,5 +341,5 @@ it("updates all navigation names when the app language changes", async () => {
   const conversation = nav.getByRole("button", { name: "Conversation" });
   fireEvent.click(conversation);
   expect(conversation.getAttribute("aria-current")).toBe("page");
-  expect(main.getByText("会話がありません")).toBeTruthy();
+  expect(main.getByText("No conversations yet")).toBeTruthy();
 });

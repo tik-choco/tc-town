@@ -269,6 +269,7 @@
   align-items: center;
   gap: var(--space-3);
   flex-shrink: 0;
+  max-width: 100%;
   /* Three labelled buttons plus the turn counter don't fit next to the
      participant chips on a phone-width screen — wrap onto extra lines
      rather than overflow (flex-shrink: 0 above means this row would

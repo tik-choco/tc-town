@@ -257,7 +257,7 @@ function latencyScoreFallback(avgSeconds: number | null, target: number): number
 /**
  * セッションの transcript を LLM judge に採点させる。デフォルト LLM プロファイル
  * (DEFAULT_LLM_PROFILE_ID) を使う。成功時は保存してから resolve。
- * LLM 呼び出し自体の失敗はユーザー向け日本語メッセージの Error を throw。
+ * LLM 呼び出し自体の失敗はそのまま throw する（画面側が表示言語で前置きを付ける）。
  */
 export async function evaluateSession(
   session: ConversationSession,
@@ -294,13 +294,7 @@ export async function evaluateSession(
     { role: "user", content: userContent },
   ];
 
-  let responseText: string;
-  try {
-    responseText = await requestChatCompletion(undefined, messages, { task: "evaluation" });
-  } catch (err) {
-    const detail = err instanceof Error ? err.message : String(err);
-    throw new Error(`会話の評価に失敗しました: ${detail}`);
-  }
+  const responseText = await requestChatCompletion(undefined, messages, { task: "evaluation" });
 
   let scores: Record<string, number>;
   let notes: string;
