@@ -1,0 +1,58 @@
+{
+  "ja": {
+    "identity_score": "人物像の明確さ",
+    "identity_score_rubric": "名前・ひとこと説明・性格が具体的で、読めば人物像がはっきり思い浮かぶか。",
+    "backstory_score": "背景の深さ",
+    "backstory_score_rubric": "生い立ち、価値観、経験など人物・背景の記述に厚みがあり、単なる属性の羅列になっていないか。",
+    "speech_style_score": "口調の具体性",
+    "speech_style_score_rubric": "一人称、語尾、口癖、丁寧さなど話し方が具体的に指定され、実際の発話が再現できそうか。",
+    "distinctiveness_score": "個性・独自性",
+    "distinctiveness_score_rubric": "ありがちなテンプレート的キャラではなく、このキャラクター固有の特徴・矛盾・こだわりが感じられるか。",
+    "relationships_score": "人間関係",
+    "relationships_score_rubric": "他者との関係性が具体的に設定され、キャラクターに社会的な文脈・立ち位置があるか。",
+    "world_fit_score": "世界観との結びつき",
+    "world_fit_score_rubric": "世界観設定と矛盾せず、その世界の中で自然に存在できているか。世界観が設定されていない場合は判断材料がないため、中立の3点として採点する。"
+  },
+  "en": {
+    "identity_score": "Clear identity",
+    "identity_score_rubric": "The name, short description and personality are specific enough to picture the character clearly.",
+    "backstory_score": "Depth of background",
+    "backstory_score_rubric": "The upbringing, values and experiences have substance, rather than being a plain list of attributes.",
+    "speech_style_score": "Specific speech style",
+    "speech_style_score_rubric": "The tone, politeness, catchphrases and self-reference are specific enough to recreate how the character talks.",
+    "distinctiveness_score": "Distinctiveness",
+    "distinctiveness_score_rubric": "The character has traits, contradictions and quirks of their own, rather than following a common template.",
+    "relationships_score": "Relationships",
+    "relationships_score_rubric": "Relationships with others are specific and give the character a social context and position.",
+    "world_fit_score": "Fit with the world",
+    "world_fit_score_rubric": "The character fits the world setting naturally and without contradictions. If no world is set, this is scored as a neutral 3."
+  },
+  "zh-CN": {
+    "identity_score": "形象清晰度",
+    "identity_score_rubric": "名称、简介和性格是否具体，读后能否清楚地想象出这个角色。",
+    "backstory_score": "背景深度",
+    "backstory_score_rubric": "成长经历、价值观、经验等描写是否充实，而不只是罗列属性。",
+    "speech_style_score": "说话方式的具体性",
+    "speech_style_score_rubric": "自称、语气、口头禅、礼貌程度等是否具体，能否再现角色实际说的话。",
+    "distinctiveness_score": "个性与独特性",
+    "distinctiveness_score_rubric": "角色是否有自己独有的特点、矛盾和执着，而不是常见的模板化角色。",
+    "relationships_score": "人际关系",
+    "relationships_score_rubric": "与他人的关系是否具体，角色是否有社会背景和定位。",
+    "world_fit_score": "与世界观的契合度",
+    "world_fit_score_rubric": "角色是否与世界观设定不矛盾，并能自然地存在于其中。未设置世界观时，按中立的 3 分计算。"
+  },
+  "zh-TW": {
+    "identity_score": "形象清晰度",
+    "identity_score_rubric": "名稱、簡介和性格是否具體，讀後能否清楚地想像出這個角色。",
+    "backstory_score": "背景深度",
+    "backstory_score_rubric": "成長經歷、價值觀、經驗等描寫是否充實，而不只是羅列屬性。",
+    "speech_style_score": "說話方式的具體性",
+    "speech_style_score_rubric": "自稱、語氣、口頭禪、禮貌程度等是否具體，能否重現角色實際說的話。",
+    "distinctiveness_score": "個性與獨特性",
+    "distinctiveness_score_rubric": "角色是否有自己獨有的特點、矛盾和執著，而不是常見的範本化角色。",
+    "relationships_score": "人際關係",
+    "relationships_score_rubric": "與他人的關係是否具體，角色是否有社會背景和定位。",
+    "world_fit_score": "與世界觀的契合度",
+    "world_fit_score_rubric": "角色是否與世界觀設定不矛盾，並能自然地存在於其中。未設定世界觀時，以中立的 3 分計算。"
+  }
+}

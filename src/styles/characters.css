@@ -268,12 +268,13 @@
   align-items: center;
   gap: var(--space-2);
   flex: none;
-  /* Three labelled buttons (お任せで改善 / エクスポート / 削除) don't fit
-     next to the title on a phone-width screen; wrap them onto additional
+  /* The labelled buttons don't fit next to the title on a phone-width
+     screen or in the two-column editor; wrap them onto additional
      rows instead of letting the row overflow horizontally. Labels stay
      intact (white-space: nowrap on .cv-btn) — only the row wraps. */
   flex-wrap: wrap;
   justify-content: flex-end;
+  max-width: 100%;
 }
 
 .cv-autosave-hint {
@@ -704,9 +705,7 @@
 .cv-eval-axis-label {
   font-size: 0.8rem;
   color: var(--text);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: break-word;
 }
 
 .cv-eval-axis-score {
@@ -956,6 +955,7 @@
   gap: var(--space-3);
   flex: none;
   flex-wrap: wrap;
+  max-width: 100%;
 }
 
 /* --- Responsive ------------------------------------------------------------ */
@@ -1003,9 +1003,5 @@
 
   .cv-editor-grid {
     height: auto;
-  }
-
-  .cv-panel-actions {
-    max-width: 100%;
   }
 }

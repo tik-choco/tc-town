@@ -5,6 +5,7 @@ import { App } from "../app";
 import { AppSettingsProvider, useAppSettings } from "../hooks/useAppSettings";
 import messages from "../i18n/catalog.json";
 import { aiMessages } from "../i18n/ai";
+import characterMessages from "../i18n/characters.json";
 import firstRunMessages from "../i18n/firstRun.json";
 import navigationMessages from "../i18n/navigation.json";
 import { LANGUAGES, saveAppSettings, type Language } from "../lib/appSettings";
@@ -137,7 +138,7 @@ it.each([
   fireEvent.click(sample);
   fireEvent.click(shortcut);
 
-  const name = screen.getByPlaceholderText("新しいキャラクター名");
+  const name = screen.getByPlaceholderText(characterMessages[language].newNamePlaceholder);
   await waitFor(() => expect(document.activeElement).toBe(name));
   const create = screen.getByRole<HTMLButtonElement>("button", { name: createLabel, exact: true });
   fireEvent.input(name, { target: { value: "   " } });
@@ -246,7 +247,7 @@ describe.each(["plaza", "guide"] as const)("sample conversation from the %s", (e
 
     expect(sample.getByText(copy.sampleCreateHint)).toBeTruthy();
     fireEvent.click(sample.getByRole("button", { name: copy.sampleCreateOwn }));
-    const name = screen.getByPlaceholderText("新しいキャラクター名");
+    const name = screen.getByPlaceholderText(characterMessages[language].newNamePlaceholder);
     await waitFor(() => expect(document.activeElement).toBe(name));
     fireEvent.input(name, { target: { value: "Local character" } });
     fireEvent.keyDown(name, { key: "Enter" });

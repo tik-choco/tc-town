@@ -306,8 +306,8 @@ function coerceSuggestions(value: unknown): string[] {
 /**
  * キャラクターシート（渡された character の現在の内容 — 未保存 draft でもよい）
  * の完成度を LLM judge に採点させる。character.llmRef を使う。
- * 成功時は保存してから resolve。LLM 呼び出し自体の失敗はユーザー向け日本語
- * メッセージの Error を throw する。
+ * 成功時は保存してから resolve。LLM 呼び出し自体の失敗はそのまま throw する
+ * （画面側が表示言語で前置きを付ける）。
  */
 export async function evaluateCharacterSheet(character: Character): Promise<CharacterEvaluationRecord> {
   const sheet = character.sheet;
@@ -334,13 +334,7 @@ export async function evaluateCharacterSheet(character: Character): Promise<Char
 
   const ref = character.llmRef;
 
-  let responseText: string;
-  try {
-    responseText = await requestChatCompletion(ref, messages, { task: "characterEvaluation", reasoningEffort: character.reasoningEffort });
-  } catch (err) {
-    const detail = err instanceof Error ? err.message : String(err);
-    throw new Error(`キャラクター評価に失敗しました: ${detail}`);
-  }
+  const responseText = await requestChatCompletion(ref, messages, { task: "characterEvaluation", reasoningEffort: character.reasoningEffort });
 
   let scores: Record<string, number>;
   let notes: string;

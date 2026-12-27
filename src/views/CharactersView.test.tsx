@@ -4,14 +4,22 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { AppSettingsProvider } from "../hooks/useAppSettings";
 import importMessages from "../i18n/characterImport.json";
 import characterMessages from "../i18n/characters.json";
-import { createCharacter } from "../lib/characterStorage";
+import axisMessages from "../i18n/characterEvaluationAxes.json";
+import worldMessages from "../i18n/worlds.json";
+import { getPublishState } from "../lib/catalog";
+import { CHARACTER_AXES } from "../lib/characterEvaluation";
+import { createCharacter, getCharacter, listCharacters, saveCharacter } from "../lib/characterStorage";
 import firstRunMessages from "../i18n/firstRun.json";
 import { LANGUAGES, loadAppSettings } from "../lib/appSettings";
 import { CharactersView } from "./CharactersView";
 
 vi.mock("../lib/appSettings", { spy: true });
 vi.mock("../lib/network", () => ({ rooms: {} }));
-vi.mock("../lib/catalog", () => ({ getPublishState: () => null, subscribePublished: () => () => {} }));
+vi.mock("../lib/catalog", () => ({
+  getPublishState: vi.fn(() => null),
+  subscribePublished: () => () => {},
+  shareLinkForCid: (cid: string) => `https://example.invalid/#${cid}`,
+}));
 vi.mock("@tik-choco/mistai/preact", () => ({
   useLlmConfig: () => ({ config: {} }),
   REASONING_EFFORT_OPTIONS: ["none"],
@@ -19,6 +27,14 @@ vi.mock("@tik-choco/mistai/preact", () => ({
   TwoPaneModelPicker: () => null,
   ChoicePicker: () => null,
 }));
+
+const KANA = /[\u3040-\u30ff]/;
+const SHEET_KEYS = ["summary", "persona", "speechStyle", "likes", "relationships", "notes"] as const;
+
+/** Text, placeholders, tooltips and accessible names must not fall back to Japanese. */
+function expectNoJapanese(language: string) {
+  if (language !== "ja") expect(document.body.innerHTML).not.toMatch(KANA);
+}
 
 afterEach(() => {
   cleanup();
@@ -68,4 +84,89 @@ describe.each(LANGUAGES)("CharactersView (%s)", (language) => {
     expect(await screen.findByRole("heading", { name: "A saved character" })).toBeTruthy();
     expect(screen.queryByText(messages.backupNotice)).toBeNull();
   });
+
+  it("labels the first visit and the editor, and saves what the user typed unchanged", async () => {
+    vi.mocked(loadAppSettings).mockReturnValue({ theme: "light", language });
+    const text = characterMessages[language];
+    const { unmount } = render(<AppSettingsProvider><CharactersView /></AppSettingsProvider>);
+    expectNoJapanese(language);
+
+    fireEvent.input(screen.getByPlaceholderText(text.newNamePlaceholder), { target: { value: "Mika $&" } });
+    fireEvent.click(screen.getByRole("button", { name: firstRunMessages[language].create }));
+    expect(await screen.findByRole("heading", { name: "Mika $&" })).toBeTruthy();
+    for (const label of [text.autosave, text.delete, text.publish, text.shareLinkOnly, text.noEvaluation, text.interviewHint, text.noDescription]) {
+      expect(screen.getByText(label)).toBeTruthy();
+    }
+    for (const key of SHEET_KEYS) {
+      expect(screen.getByText(text[`field_${key}`])).toBeTruthy();
+      expect(screen.getByRole("button", { name: text.improveField.replace("{field}", text[`field_${key}`]) })).toBeTruthy();
+    }
+    expectNoJapanese(language);
+
+    fireEvent.input(screen.getByPlaceholderText(text.placeholder_persona), { target: { value: "Calm 静か" } });
+    unmount();
+    const saved = listCharacters()[0];
+    expect(saved.sheet).toEqual({ ...saved.sheet, name: "Mika $&", summary: "", persona: "Calm 静か", notes: "" });
+  });
+
+  it("separates deleting from sharing in the confirmation", async () => {
+    vi.mocked(loadAppSettings).mockReturnValue({ theme: "light", language });
+    const text = characterMessages[language];
+    const { id } = createCharacter("Mika $&");
+    const confirm = vi.fn(() => false);
+    vi.stubGlobal("confirm", confirm);
+    const question = text.deleteConfirm.replace("{name}", () => "Mika $&");
+    const states = [
+      [null, null],
+      ["public", text.unpublish],
+      ["unlisted", text.stopSharing],
+    ] as const;
+    try {
+      for (const [visibility, stop] of states) {
+        vi.mocked(getPublishState).mockReturnValue(
+          visibility && { characterId: id, visibility, cid: "dummy-cid", publishedAt: 1, updatedAt: 1 });
+        const { unmount } = render(<AppSettingsProvider><CharactersView /></AppSettingsProvider>);
+        if (stop) expect(await screen.findByRole("button", { name: stop })).toBeTruthy();
+        fireEvent.click(await screen.findByRole("button", { name: text.delete }));
+        expect(confirm).toHaveBeenLastCalledWith(
+          stop ? `${question}\n\n${text.deleteConfirmShared.replace("{stop}", stop)}` : question);
+        expect(getCharacter(id)).toBeTruthy();
+        expectNoJapanese(language);
+        unmount();
+      }
+    } finally {
+      vi.mocked(getPublishState).mockReturnValue(null);
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("labels evaluation results and unnamed or missing entries", async () => {
+    vi.mocked(loadAppSettings).mockReturnValue({ theme: "light", language });
+    const text = characterMessages[language];
+    const character = createCharacter("Mika");
+    saveCharacter({ ...character, sheet: { ...character.sheet, name: "" }, worldId: "missing-world" });
+    localStorage.setItem("tc-town:worlds", JSON.stringify([{ id: "w", name: "", description: "", createdAt: "", updatedAt: "" }]));
+    localStorage.setItem("tc-town:character-evaluations", JSON.stringify({ [character.id]: [{
+      id: "e", characterId: character.id, evaluatedAt: 1, fillRate: 40, overallScore: 64, notes: "ok", suggestions: ["Add a hobby"],
+      scores: Object.fromEntries(CHARACTER_AXES.map((axis) => [axis.key, 4])),
+    }] }));
+    render(<AppSettingsProvider><CharactersView /></AppSettingsProvider>);
+
+    expect(await screen.findByRole("heading", { name: text.unnamed })).toBeTruthy();
+    expect(screen.getByRole("option", { name: text.unknownWorld })).toBeTruthy();
+    expect(screen.getByRole("option", { name: worldMessages[language].unnamed })).toBeTruthy();
+    expect(screen.getByText(text.suggestions)).toBeTruthy();
+    const axes: Record<string, string> = axisMessages[language];
+    for (const { key } of CHARACTER_AXES) {
+      expect(document.querySelector(`[title="${axes[`${key}_rubric`]}"]`)?.textContent).toContain(axes[key]);
+    }
+    expectNoJapanese(language);
+  });
+});
+
+it("shows the same Japanese evaluation axes that the judge is given", () => {
+  const axes: Record<string, string> = axisMessages.ja;
+  for (const { key, label, rubric } of CHARACTER_AXES) {
+    expect([axes[key], axes[`${key}_rubric`]]).toEqual([label, rubric]);
+  }
 });

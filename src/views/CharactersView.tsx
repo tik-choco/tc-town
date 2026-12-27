@@ -59,10 +59,12 @@ import { rooms } from '../lib/network';
 import { localSettingsAdapter, loadProviderSettings } from '../lib/llmSettings';
 import { useAppSettings } from '../hooks/useAppSettings';
 import { requestNavigate } from "../lib/navigation";
-import { setPendingChatCharacterId, setPendingChatSessionId } from "./ChatView";
+import { fill, sessionTitle, setPendingChatCharacterId, setPendingChatSessionId } from "./ChatView";
 import { getSession, listSessions } from "../lib/conversation";
 import { aiMessages } from '../i18n/ai';
 import characterMessages from "../i18n/characters.json";
+import axisMessages from "../i18n/characterEvaluationAxes.json";
+import worldMessages from "../i18n/worlds.json";
 import catalogMessages from "../i18n/catalog.json";
 import importMessages from "../i18n/characterImport.json";
 import firstRunMessages from "../i18n/firstRun.json";
@@ -70,18 +72,16 @@ import "../styles/characters.css";
 
 interface SheetFieldDef {
   key: Exclude<keyof CharacterSheet, "name">;
-  label: string;
   rows: number;
-  placeholder: string;
 }
 
 const SHEET_FIELDS: SheetFieldDef[] = [
-  { key: "summary", label: "ひとこと説明", rows: 2, placeholder: "一覧やピッカーに表示される短い紹介" },
-  { key: "persona", label: "人物・背景", rows: 6, placeholder: "性格、価値観、生い立ちなど" },
-  { key: "speechStyle", label: "話し方・口調", rows: 3, placeholder: "一人称、語尾、口癖、丁寧さなど" },
-  { key: "likes", label: "好き・嫌い", rows: 3, placeholder: "好きなもの、苦手なもの、趣味" },
-  { key: "relationships", label: "人間関係", rows: 3, placeholder: "他のキャラクターや人との関係" },
-  { key: "notes", label: "メモ", rows: 3, placeholder: "成長インタビューで追記される自由メモ" },
+  { key: "summary", rows: 2 },
+  { key: "persona", rows: 6 },
+  { key: "speechStyle", rows: 3 },
+  { key: "likes", rows: 3 },
+  { key: "relationships", rows: 3 },
+  { key: "notes", rows: 3 },
 ];
 
 interface InterviewMsg {
@@ -138,6 +138,7 @@ export function CharactersView({ focusName = false, savedCharacterId }: { focusN
   const firstRun = firstRunMessages[language];
   const imports = importMessages[language];
   const messages = characterMessages[language];
+  const axes: Record<string, string> = axisMessages[language];
   const t = aiMessages(language);
   const [characters, setCharacters] = useState<Character[]>(() => listCharacters());
   const [selectedId, setSelectedId] = useState<string | null>(() => listCharacters()[0]?.id ?? null);
@@ -396,7 +397,13 @@ export function CharactersView({ focusName = false, savedCharacterId }: { focusN
 
   function handleDelete() {
     if (!draft) return;
-    const ok = window.confirm(`「${draft.sheet.name || "無名"}」を削除しますか？この操作は取り消せません。`);
+    let message = fill(messages.deleteConfirm, { name: draft.sheet.name || messages.unnamed });
+    // Deleting only removes the local character; a shared copy stays available.
+    if (publishState) {
+      const stop = publishState.visibility === "public" ? messages.unpublish : messages.stopSharing;
+      message += `\n\n${fill(messages.deleteConfirmShared, { stop })}`;
+    }
+    const ok = window.confirm(message);
     if (!ok) return;
     // Drop any pending auto-save so the deleted character can't be resurrected
     // by a debounced write firing after the delete.
@@ -488,7 +495,7 @@ export function CharactersView({ focusName = false, savedCharacterId }: { focusN
       downloadCharacterExport(file);
       hideBackupPrompt(draft.id);
     } catch (error) {
-      setExportError(`エクスポートに失敗しました: ${error instanceof Error ? error.message : String(error)}`);
+      setExportError(fill(messages.exportError, { error: error instanceof Error ? error.message : String(error) }));
     } finally {
       setExportBusy(false);
     }
@@ -520,7 +527,7 @@ export function CharactersView({ focusName = false, savedCharacterId }: { focusN
         setPublishPromptDismissed(true);
       }
     } catch (error) {
-      setPublishError(`共有設定の変更に失敗しました: ${error instanceof Error ? error.message : String(error)}`);
+      setPublishError(fill(messages.shareError, { error: error instanceof Error ? error.message : String(error) }));
       setPublishState(previous);
     } finally {
       setPublishBusy(false);
@@ -541,7 +548,7 @@ export function CharactersView({ focusName = false, savedCharacterId }: { focusN
       if (copiedTimer.current) window.clearTimeout(copiedTimer.current);
       copiedTimer.current = window.setTimeout(() => setLinkCopied(false), 2000);
     } catch (error) {
-      setPublishError(`リンクのコピーに失敗しました: ${error instanceof Error ? error.message : String(error)}`);
+      setPublishError(fill(messages.copyError, { error: error instanceof Error ? error.message : String(error) }));
     }
   }
 
@@ -579,11 +586,10 @@ export function CharactersView({ focusName = false, savedCharacterId }: { focusN
         setDraft(refreshed ? structuredCloneCharacter(refreshed) : null);
       }
 
-      const skippedNote = result.skipped ? ` / スキップ ${result.skipped} 件` : "";
-      const missingVrmNote = result.missingVrm
-        ? ` / VRMモデル未所持のためアバターなし ${result.missingVrm} 件`
-        : "";
-      setImportStatus(`インポート完了: 追加 ${result.added} 件 / 更新 ${result.updated} 件${skippedNote}${missingVrmNote}`);
+      const notes = [fill(messages.importDone, { added: result.added, updated: result.updated })];
+      if (result.skipped) notes.push(fill(messages.importSkipped, { count: result.skipped }));
+      if (result.missingVrm) notes.push(fill(messages.importMissingVrm, { count: result.missingVrm }));
+      setImportStatus(notes.join(" / "));
     } catch {
       setImportError("jsonImportFailed");
     } finally {
@@ -619,7 +625,7 @@ export function CharactersView({ focusName = false, savedCharacterId }: { focusN
       const result = await sendInterviewMessage(draft, history, userText, {
         onDelta: (cleaned) => setLastAssistant(cleaned || "…"),
       });
-      setLastAssistant(result.reply || "（無言）");
+      setLastAssistant(result.reply || messages.noReply);
       if (result.changed.length > 0) {
         setDraft(structuredCloneCharacter(result.character));
         setCharacters(listCharacters());
@@ -627,7 +633,7 @@ export function CharactersView({ focusName = false, savedCharacterId }: { focusN
       }
       setInterviewChoices(result.choices);
     } catch (error) {
-      setLastAssistant(`エラーが発生しました: ${error instanceof Error ? error.message : String(error)}`);
+      setLastAssistant(fill(messages.interviewError, { error: error instanceof Error ? error.message : String(error) }));
     } finally {
       setInterviewing(false);
     }
@@ -686,7 +692,7 @@ export function CharactersView({ focusName = false, savedCharacterId }: { focusN
             ref={newNameInputRef}
             class="cv-input"
             type="text"
-            placeholder="新しいキャラクター名"
+            placeholder={messages.newNamePlaceholder}
             value={newName}
             onInput={(e) => setNewName(inputValue(e))}
             onKeyDown={(e) => {
@@ -741,9 +747,9 @@ export function CharactersView({ focusName = false, savedCharacterId }: { focusN
               <CharacterAvatar decorative character={recentConversation.character} size={32} />
               <span class="cv-list-meta">
                 <span class="cv-list-name">
-                  {messages.continueConversation.replace("{name}", recentConversation.character.sheet.name || "無名")}
+                  {fill(messages.continueConversation, { name: recentConversation.character.sheet.name || messages.unnamed })}
                 </span>
-                <span class="cv-list-summary">{recentConversation.session.title}</span>
+                <span class="cv-list-summary">{sessionTitle(recentConversation.session.title, language)}</span>
               </span>
               <MessageCircle size={16} aria-hidden="true" />
             </button>
@@ -760,11 +766,11 @@ export function CharactersView({ focusName = false, savedCharacterId }: { focusN
             >
               <CharacterAvatar decorative character={c} size={40} />
               <span class="cv-list-meta">
-                <span class="cv-list-name">{c.sheet.name || "無名"}</span>
-                <span class="cv-list-summary">{c.sheet.summary || "（説明なし）"}</span>
+                <span class="cv-list-name">{c.sheet.name || messages.unnamed}</span>
+                <span class="cv-list-summary">{c.sheet.summary || messages.noDescription}</span>
               </span>
               {sidebarScores[c.id] !== undefined && (
-                <span class="cv-eval-badge" title="キャラ完成度スコア">
+                <span class="cv-eval-badge" title={messages.evaluationScore}>
                   {sidebarScores[c.id]}
                 </span>
               )}
@@ -793,7 +799,7 @@ export function CharactersView({ focusName = false, savedCharacterId }: { focusN
                 {importAlert}
               </>
             ) : (
-              <p>左のリストからキャラクターを選ぶか、新しく作成してください。</p>
+              <p>{messages.selectPrompt}</p>
             )}
           </div>
         ) : (
@@ -802,7 +808,7 @@ export function CharactersView({ focusName = false, savedCharacterId }: { focusN
               <header class="cv-panel-head">
                 <div class="cv-panel-title">
                   <CharacterAvatar decorative character={draft} size={48} onLoadFailureChange={setFailedAvatar} />
-                  <h2>{draft.sheet.name || "無名"}</h2>
+                  <h2>{draft.sheet.name || messages.unnamed}</h2>
                 </div>
                 <div class="cv-panel-actions">
                   <button
@@ -813,7 +819,7 @@ export function CharactersView({ focusName = false, savedCharacterId }: { focusN
                     <MessageCircle size={16} aria-hidden="true" />
                     {messages.talk}
                   </button>
-                  <span class="cv-autosave-hint">変更は自動保存されます</span>
+                  <span class="cv-autosave-hint">{messages.autosave}</span>
                   <button
                     class="cv-btn cv-btn-tonal"
                     type="button"
@@ -821,12 +827,12 @@ export function CharactersView({ focusName = false, savedCharacterId }: { focusN
                     disabled={autoFillBusy || !draft.sheet.name.trim()}
                     title={
                       sheetHasContent
-                        ? "AIが今の内容を土台により魅力的に書き直します"
-                        : "AIがキャラクターシートを自動で作成します"
+                        ? messages.autoFillImproveHint
+                        : messages.autoFillCreateHint
                     }
                   >
                     <WandSparkles size={16} />
-                    {autoFillBusy ? "作成中..." : sheetHasContent ? "お任せで改善" : "お任せで作成"}
+                    {autoFillBusy ? messages.autoFilling : sheetHasContent ? messages.autoFillImprove : messages.autoFillCreate}
                   </button>
                   <button
                     class="cv-btn cv-btn-tonal"
@@ -835,17 +841,17 @@ export function CharactersView({ focusName = false, savedCharacterId }: { focusN
                     disabled={exportBusy}
                   >
                     <Download size={16} />
-                    {exportBusy ? "書き出し中..." : "エクスポート"}
+                    {exportBusy ? messages.exporting : messages.export}
                   </button>
                   <button class="cv-btn cv-btn-danger" type="button" onClick={handleDelete}>
                     <Trash2 size={16} />
-                    削除
+                    {messages.delete}
                   </button>
                 </div>
               </header>
               {exportError && <p class="cv-status cv-status-error">{exportError}</p>}
-              {autoFillError && <p class="cv-status cv-status-error">お任せ作成に失敗しました: {autoFillError}</p>}
-              {improveError && <p class="cv-status cv-status-error">項目の改善に失敗しました: {improveError}</p>}
+              {autoFillError && <p class="cv-status cv-status-error">{fill(messages.autoFillError, { error: autoFillError })}</p>}
+              {improveError && <p class="cv-status cv-status-error">{fill(messages.improveError, { error: improveError })}</p>}
 
               {showBackupPrompt && (
                 <div class="cv-notice">
@@ -865,7 +871,7 @@ export function CharactersView({ focusName = false, savedCharacterId }: { focusN
 
               {showPublishPrompt && (
                 <div class="cv-notice">
-                  <p class="cv-notice-text">キャラができたら、ひろばに公開してみませんか？</p>
+                  <p class="cv-notice-text">{messages.publishPrompt}</p>
                   <div class="cv-notice-actions">
                     <button
                       class="cv-btn cv-btn-accent"
@@ -874,7 +880,7 @@ export function CharactersView({ focusName = false, savedCharacterId }: { focusN
                       disabled={publishBusy}
                     >
                       {publishBusy ? <span class="spinner" /> : <Share2 size={14} />}
-                      ひろばに公開
+                      {messages.publish}
                     </button>
                     <button
                       class="cv-link-btn"
@@ -882,7 +888,7 @@ export function CharactersView({ focusName = false, savedCharacterId }: { focusN
                       onClick={handleDismissPublishPrompt}
                       disabled={publishBusy}
                     >
-                      あとで
+                      {messages.later}
                     </button>
                   </div>
                 </div>
@@ -892,7 +898,7 @@ export function CharactersView({ focusName = false, savedCharacterId }: { focusN
                 <div class="cv-share-head">
                   <span class="cv-label cv-label-icon">
                     <Share2 size={14} />
-                    共有
+                    {messages.share}
                   </span>
                   {publishBusy && <span class="spinner" />}
                 </div>
@@ -906,7 +912,7 @@ export function CharactersView({ focusName = false, savedCharacterId }: { focusN
                       disabled={publishBusy}
                     >
                       <Share2 size={16} />
-                      ひろばに公開
+                      {messages.publish}
                     </button>
                     <button
                       class="cv-link-btn"
@@ -914,13 +920,13 @@ export function CharactersView({ focusName = false, savedCharacterId }: { focusN
                       onClick={() => void handlePublishChange("unlisted")}
                       disabled={publishBusy}
                     >
-                      リンク限定で共有
+                      {messages.shareLinkOnly}
                     </button>
                   </div>
                 ) : (
                   <div class="cv-share-published">
                     <span class="cv-share-chip">
-                      {publishState.visibility === "public" ? "ひろばに公開中" : "リンク限定で共有中"}
+                      {publishState.visibility === "public" ? messages.published : messages.sharedLinkOnly}
                     </span>
                     <div class="cv-share-link-row">
                       <input
@@ -931,7 +937,7 @@ export function CharactersView({ focusName = false, savedCharacterId }: { focusN
                       />
                       <button class="cv-btn cv-btn-tonal" type="button" onClick={() => void handleCopyShareLink()}>
                         {linkCopied ? <Check size={14} /> : <Copy size={14} />}
-                        {linkCopied ? "コピー済み" : "コピー"}
+                        {linkCopied ? messages.copied : messages.copy}
                       </button>
                     </div>
                     <div class="cv-share-actions cv-share-actions-secondary">
@@ -943,7 +949,7 @@ export function CharactersView({ focusName = false, savedCharacterId }: { focusN
                             onClick={() => void handlePublishChange("unlisted")}
                             disabled={publishBusy}
                           >
-                            リンク限定にする
+                            {messages.makeLinkOnly}
                           </button>
                           <button
                             class="cv-link-btn cv-link-btn-danger"
@@ -951,7 +957,7 @@ export function CharactersView({ focusName = false, savedCharacterId }: { focusN
                             onClick={() => void handlePublishChange("private")}
                             disabled={publishBusy}
                           >
-                            公開をやめる
+                            {messages.unpublish}
                           </button>
                         </>
                       ) : (
@@ -962,7 +968,7 @@ export function CharactersView({ focusName = false, savedCharacterId }: { focusN
                             onClick={() => void handlePublishChange("public")}
                             disabled={publishBusy}
                           >
-                            ひろばに公開
+                            {messages.publish}
                           </button>
                           <button
                             class="cv-link-btn cv-link-btn-danger"
@@ -970,13 +976,13 @@ export function CharactersView({ focusName = false, savedCharacterId }: { focusN
                             onClick={() => void handlePublishChange("private")}
                             disabled={publishBusy}
                           >
-                            共有をやめる
+                            {messages.stopSharing}
                           </button>
                         </>
                       )}
                     </div>
                     <p class="cv-share-updated">
-                      最終公開: {new Date(publishState.updatedAt).toLocaleString("ja-JP")}
+                      {fill(messages.lastPublished, { date: new Date(publishState.updatedAt).toLocaleString(language) })}
                     </p>
                   </div>
                 )}
@@ -987,7 +993,7 @@ export function CharactersView({ focusName = false, savedCharacterId }: { focusN
               </div>
 
               <div class="cv-field">
-                <label class="cv-label">アバター</label>
+                <label class="cv-label">{messages.avatar}</label>
                 <AvatarPicker
                   language={language}
                   avatar={draft.avatar}
@@ -997,7 +1003,7 @@ export function CharactersView({ focusName = false, savedCharacterId }: { focusN
               </div>
 
               <div class="cv-field">
-                <label class="cv-label">名前</label>
+                <label class="cv-label">{messages.field_name}</label>
                 <input
                   class="cv-input"
                   type="text"
@@ -1006,18 +1012,20 @@ export function CharactersView({ focusName = false, savedCharacterId }: { focusN
                 />
               </div>
 
-              {SHEET_FIELDS.map((field) => (
+              {SHEET_FIELDS.map((field) => {
+                const label = messages[`field_${field.key}`];
+                return (
                 <div class="cv-field" key={field.key}>
                   <label class="cv-label">
-                    {field.label}
-                    {changedFields.has(field.key) && <span class="cv-changed-badge">更新</span>}
+                    {label}
+                    {changedFields.has(field.key) && <span class="cv-changed-badge">{messages.changed}</span>}
                     <button
                       type="button"
                       class={"cv-field-improve-btn" + (improvingField === field.key ? " loading" : "")}
                       onClick={() => void handleImproveField(field.key)}
                       disabled={improvingField !== null || !draft.sheet.name.trim()}
-                      aria-label={`「${field.label}」を改善`}
-                      title={`「${field.label}」をAIでより良くする`}
+                      aria-label={fill(messages.improveField, { field: label })}
+                      title={fill(messages.improveFieldHint, { field: label })}
                     >
                       <Wand size={13} />
                     </button>
@@ -1025,12 +1033,13 @@ export function CharactersView({ focusName = false, savedCharacterId }: { focusN
                   <textarea
                     class={"cv-textarea" + (changedFields.has(field.key) ? " is-changed" : "")}
                     rows={field.rows}
-                    placeholder={field.placeholder}
+                    placeholder={messages[`placeholder_${field.key}`]}
                     value={draft.sheet[field.key]}
                     onInput={(e) => updateSheet(field.key, inputValue(e))}
                   />
                 </div>
-              ))}
+                );
+              })}
 
               <div class="cv-field-row mistai-surface">
                 <div class="cv-field">
@@ -1041,20 +1050,20 @@ export function CharactersView({ focusName = false, savedCharacterId }: { focusN
                   }} />
                 </div>
                 <div class="cv-field">
-                  <label class="cv-label">世界観</label>
+                  <label class="cv-label">{messages.world}</label>
                   <select
                     class="cv-input"
                     value={draft.worldId ?? ""}
                     onChange={(e) => updateTop("worldId", inputValue(e) || undefined)}
                   >
-                    <option value="">なし</option>
+                    <option value="">{messages.noWorld}</option>
                     {worlds.map((w) => (
                       <option key={w.id} value={w.id}>
-                        {w.name || "無題の世界"}
+                        {w.name || worldMessages[language].unnamed}
                       </option>
                     ))}
                     {draft.worldId && !worlds.some((w) => w.id === draft.worldId) && (
-                      <option value={draft.worldId}>（不明）</option>
+                      <option value={draft.worldId}>{messages.unknownWorld}</option>
                     )}
                   </select>
                 </div>
@@ -1078,7 +1087,7 @@ export function CharactersView({ focusName = false, savedCharacterId }: { focusN
                 <div class="cv-eval-head">
                   <div class="cv-panel-title">
                     <Gauge size={18} />
-                    <h3>キャラ完成度</h3>
+                    <h3>{messages.evaluation}</h3>
                   </div>
                   <button
                     class="cv-btn cv-btn-accent"
@@ -1087,11 +1096,11 @@ export function CharactersView({ focusName = false, savedCharacterId }: { focusN
                     disabled={evalBusy || !draft.sheet.name.trim()}
                   >
                     <Gauge size={16} />
-                    {evalBusy ? "評価中..." : "評価する"}
+                    {evalBusy ? messages.evaluating : messages.evaluate}
                   </button>
                 </div>
 
-                {evalError && <p class="cv-status cv-status-error">評価に失敗しました: {evalError}</p>}
+                {evalError && <p class="cv-status cv-status-error">{fill(messages.evaluationError, { error: evalError })}</p>}
 
                 {evalRecord ? (
                   <div class="cv-eval-result">
@@ -1101,12 +1110,12 @@ export function CharactersView({ focusName = false, savedCharacterId }: { focusN
                         <span class="cv-eval-score-max"> / 100</span>
                       </div>
                       <span class="cv-eval-time">
-                        {new Date(evalRecord.evaluatedAt).toLocaleString("ja-JP")} 評価
+                        {fill(messages.evaluatedAt, { date: new Date(evalRecord.evaluatedAt).toLocaleString(language) })}
                       </span>
                     </div>
 
                     <div class="cv-eval-fillrate">
-                      <span class="cv-eval-fillrate-label">記入率</span>
+                      <span class="cv-eval-fillrate-label">{messages.fillRate}</span>
                       <div class="cv-eval-bar-track">
                         <div class="cv-eval-bar-fill" style={{ width: `${evalRecord.fillRate}%` }} />
                       </div>
@@ -1117,8 +1126,8 @@ export function CharactersView({ focusName = false, savedCharacterId }: { focusN
                       {CHARACTER_AXES.map((axis) => {
                         const score = evalRecord.scores[axis.key] ?? 0;
                         return (
-                          <li key={axis.key} class="cv-eval-axis-row" title={axis.rubric}>
-                            <span class="cv-eval-axis-label">{axis.label}</span>
+                          <li key={axis.key} class="cv-eval-axis-row" title={axes[`${axis.key}_rubric`]}>
+                            <span class="cv-eval-axis-label">{axes[axis.key]}</span>
                             <div class="cv-eval-bar-track cv-eval-bar-track-axis">
                               <div class="cv-eval-bar-fill" style={{ width: `${(score / 5) * 100}%` }} />
                             </div>
@@ -1132,7 +1141,7 @@ export function CharactersView({ focusName = false, savedCharacterId }: { focusN
                       <div class="cv-eval-suggestions">
                         <div class="cv-eval-suggestions-title">
                           <Lightbulb size={14} />
-                          改善提案
+                          {messages.suggestions}
                         </div>
                         <ul>
                           {evalRecord.suggestions.map((s, i) => (
@@ -1148,7 +1157,7 @@ export function CharactersView({ focusName = false, savedCharacterId }: { focusN
                   !evalBusy && (
                     <div class="cv-empty-state cv-empty-state-inline">
                       <Gauge size={20} />
-                      <p class="cv-empty">まだ評価がありません。「評価する」を押してください。</p>
+                      <p class="cv-empty">{messages.noEvaluation}</p>
                     </div>
                   )
                 )}
@@ -1159,11 +1168,11 @@ export function CharactersView({ focusName = false, savedCharacterId }: { focusN
               <header class="cv-panel-head">
                 <div class="cv-panel-title">
                   <Sparkles size={18} />
-                  <h2>成長インタビュー</h2>
+                  <h2>{messages.interview}</h2>
                 </div>
               </header>
               <p class="cv-interview-hint">
-                インタビュアーAIと会話すると、その内容からキャラクターシートが自動で更新されます。
+                {messages.interviewHint}
               </p>
 
               <div class="cv-chat" ref={scrollRef}>
@@ -1176,7 +1185,7 @@ export function CharactersView({ focusName = false, savedCharacterId }: { focusN
                       disabled={interviewing}
                     >
                       <MessageCircle size={16} />
-                      インタビューを始める
+                      {messages.startInterview}
                     </button>
                   </div>
                 ) : (
@@ -1207,7 +1216,7 @@ export function CharactersView({ focusName = false, savedCharacterId }: { focusN
                     </button>
                   ))}
                   <button type="button" class="cv-choice-btn cv-choice-btn-other" onClick={handleChoiceOther}>
-                    その他（自由入力）
+                    {messages.otherChoice}
                   </button>
                 </div>
               )}
@@ -1217,7 +1226,7 @@ export function CharactersView({ focusName = false, savedCharacterId }: { focusN
                   ref={interviewInputRef}
                   class="cv-textarea"
                   rows={2}
-                  placeholder="回答を入力（Enterで送信 / Shift+Enterで改行）"
+                  placeholder={messages.answerPlaceholder}
                   value={interviewInput}
                   disabled={interviewing}
                   onInput={(e) => setInterviewInput(inputValue(e))}
@@ -1235,7 +1244,7 @@ export function CharactersView({ focusName = false, savedCharacterId }: { focusN
                   disabled={interviewing || !interviewInput.trim()}
                 >
                   <Send size={16} />
-                  送信
+                  {messages.send}
                 </button>
               </div>
             </section>

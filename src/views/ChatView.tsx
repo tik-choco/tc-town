@@ -85,13 +85,13 @@ function takeInitialSessionId(sessions: ConversationSessionMeta[]): string | nul
 const SPEAKER_HUES = [212, 152, 22, 280, 340, 48, 190, 110];
 
 /** Fills `{name}` placeholders. Values are inserted as-is, so "$" or braces in them are safe. */
-function fill(template: string, values: Record<string, string | number>): string {
+export function fill(template: string, values: Record<string, string | number>): string {
   return template.replace(/\{(\w+)\}/g, (match, key: string) => String(values[key] ?? match));
 }
 
 // Automatic titles are stored in Japanese. Translate them only for display so
 // the saved conversation data stays the same in every language.
-function sessionTitle(title: string, language: Language): string {
+export function sessionTitle(title: string, language: Language): string {
   if (title === DEFAULT_SESSION_TITLE) return chatMessages[language].newConversation;
   if (title === UNTITLED_SESSION_TITLE) return chatMessages[language].untitled;
   return title;
