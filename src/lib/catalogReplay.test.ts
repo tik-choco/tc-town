@@ -2,7 +2,7 @@
 import { createDidIdentity, signStringWithDidIdentity, stableStringify, type DidIdentity } from "@tik-choco/mistai/identity";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { connectCatalog, disconnectCatalog, publishCharacter, unpublishCharacter } from "./catalog";
-import { appendCatalogWireLog, getCatalogEntry, getLastAnnouncement, loadCatalogWireLog, removeCatalogEntry } from "./catalogStore";
+import { appendCatalogWireLog, getCatalogEntry, getLastAnnouncement, isOutdatedCatalogWire, loadCatalogWireLog, removeCatalogEntry } from "./catalogStore";
 import type { CatalogEntryWire, CatalogRemoveWire, SignedCatalogWire } from "./catalogTypes";
 import { createCharacter } from "./characterStorage";
 import { EVENT_RAW, getNode, storage_add, subscribeEvent } from "./mistClient";
@@ -184,6 +184,70 @@ it("limits the removal times without letting one author erase another's", () => 
   expect(getLastAnnouncement("last", "did:key:dummy")).toEqual({ time: 1, removed: true });
   expect(getLastAnnouncement("r1", "did:key:dummy")).toBeNull();
   expect(getLastAnnouncement("r2", "did:key:dummy")).toEqual({ time: 1, removed: true });
+});
+
+const REMOVALS_KEY = "tc-town:catalog-removals-v1";
+const fill = (count: number, time: number) => Array.from({ length: count }, (_, i) => [`r${i}`, time]);
+
+it("still rejects old entries of an author whose removals were too many to keep", async () => {
+  localStorage.setItem(REMOVALS_KEY, JSON.stringify([[author.did, [...fill(9_999, 25), ["nora", 20]]]]));
+  await receive(entry(5, author, "live"), entry(5, stranger, "other"));
+  await receive(removal(30, author, "last"));
+  localStorage.removeItem("tc-town:catalog-wirelog-v1");
+  expect(getLastAnnouncement("nora", author.did)).toBeNull(); // no longer kept individually
+
+  await receive(entry(10), entry(20));
+  expect(getCatalogEntry("nora")).toBeNull();
+  // Entries already listed, and other authors' entries, are unaffected.
+  await receive(entry(5, author, "live"), entry(6, stranger, "other"), entry(5, stranger, "new"));
+  expect(getCatalogEntry("live")).toBeTruthy();
+  expect(getCatalogEntry("other")).toMatchObject({ updatedAt: 6 });
+  expect(getCatalogEntry("new")).toBeTruthy();
+  // Published again, updated and withdrawn as usual.
+  await receive(entry(21));
+  expect(getCatalogEntry("nora")).toMatchObject({ cid: "cid-21" });
+  await receive(removal(22), entry(21));
+  expect(getCatalogEntry("nora")).toBeNull();
+  // A listed entry can be withdrawn by a removal older than the boundary.
+  await receive(removal(6, author, "live"), entry(5, author, "live"));
+  expect(getCatalogEntry("live")).toBeNull();
+});
+
+it("still rejects old entries when the removals come from too many authors", async () => {
+  const others = Array.from({ length: 10_050 }, (_, i) => [`did:key:dummy${i}`, [["x", 20]]]);
+  localStorage.setItem(REMOVALS_KEY, JSON.stringify([[author.did, [["nora", 20]]], ...others]));
+  appendCatalogWireLog(dummyRemoval("last", "did:key:last", 20));
+  const stored: [string, unknown[], number?][] = JSON.parse(localStorage.getItem(REMOVALS_KEY)!);
+  expect(stored.reduce((sum, [, times]) => sum + times.length, 0)).toBe(10_000);
+  expect(stored[0]).toEqual([author.did, [], 20]);
+  const replay = (fromId: string, updatedAt: number) =>
+    isOutdatedCatalogWire({ type: "tc-town:catalog-entry", entryId: "x", fromId, updatedAt } as CatalogEntryWire);
+  for (const i of [0, 40, 60, 10_049]) {
+    expect([replay(`did:key:dummy${i}`, 20), replay(`did:key:dummy${i}`, 21)]).toEqual([true, false]);
+  }
+  await receive(entry(10));
+  expect(getCatalogEntry("nora")).toBeNull();
+  await receive(entry(21));
+  expect(getCatalogEntry("nora")).toMatchObject({ cid: "cid-21" });
+});
+
+it("never sets the boundary in the future", () => {
+  const future = Date.now() + 1e9;
+  localStorage.setItem(REMOVALS_KEY, JSON.stringify([["did:key:dummy", [...fill(10_000, future), ["past", 20]]]]));
+  appendCatalogWireLog(dummyRemoval("last", "did:key:dummy", future));
+  const [[, times, floor]] = JSON.parse(localStorage.getItem(REMOVALS_KEY)!);
+  expect([times.length, floor]).toEqual([10_001, 20]);
+});
+
+it("publishes with a time after all own removals when the clock was set back", async () => {
+  const withdrawn = createCharacter("Nora").id;
+  const { id } = createCharacter("Mio");
+  const now = vi.spyOn(Date, "now").mockReturnValue(5_000);
+  await publishCharacter(withdrawn, "public");
+  await unpublishCharacter(withdrawn);
+  now.mockReturnValue(1_000);
+  await publishCharacter(id, "public");
+  expect(sendMessage.mock.lastCall![1]).toMatchObject({ entryId: id, publishedAt: 1_000, updatedAt: 5_001 });
 });
 
 it("treats an unreadable removal record as empty", async () => {

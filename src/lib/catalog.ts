@@ -43,6 +43,7 @@ import {
   getCatalogEntry,
   getCatalogProfile,
   getLastAnnouncement,
+  getNewestRemovalTime,
   getPublishState,
   isOutdatedCatalogWire,
   listPublished,
@@ -176,8 +177,11 @@ export async function publishCharacter(
     sendRemoval = await prepareRemoval(characterId);
     checkStillWanted();
   }
-  // Peers ignore entries that aren't newer than our removal, even if this device's clock was set back.
-  const lastTime = ownDid ? getLastAnnouncement(characterId, ownDid)?.time ?? 0 : 0;
+  // Peers may ignore entries that aren't newer than our removals, including those of
+  // other entries, so stay ahead of them even if this device's clock was set back.
+  const lastTime = ownDid
+    ? Math.max(getLastAnnouncement(characterId, ownDid)?.time ?? 0, getNewestRemovalTime(ownDid))
+    : 0;
   const now = Math.max(Date.now(), lastTime + 1);
   const existing = getPublishState(characterId);
   const nextState: PublishState = {
@@ -186,7 +190,7 @@ export async function publishCharacter(
     cid,
     vrmCid,
     ...(vrmWithheld ? { vrmWithheld: true } : {}),
-    publishedAt: existing?.publishedAt ?? now,
+    publishedAt: existing?.publishedAt ?? Date.now(),
     updatedAt: now,
   };
   upsertPublishState(nextState);

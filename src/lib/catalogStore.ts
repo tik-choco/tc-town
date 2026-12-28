@@ -25,7 +25,8 @@ const PROFILE_KEY = "tc-town:catalog-profile-v1";
 /** Applies to entries and removals separately, so neither can push the other out. */
 const MAX_WIRE_LOG = 600;
 // Anyone can sign removals for made-up entries, and localStorage is shared with
-// the user's own characters, so this needs some limit too.
+// the user's own characters, so this needs some limit too. Beyond it, only one
+// time per author is kept (see foldOldRemovals).
 const MAX_REMOVAL_TIMES = 10_000;
 // The directory learns entries from whatever the network tells it, with no
 // upper bound of its own — an active swarm could grow it indefinitely.
@@ -264,56 +265,88 @@ export function loadCatalogWireLog(): SignedCatalogWire[] {
 
 // --- removal times ---------------------------------------------------------------
 
-/** Author did:key -> entryId -> time of the author's newest removal. */
-type RemovalTimes = Map<string, Map<string, number>>;
+interface AuthorRemovals {
+  /** entryId -> time of the author's newest removal. */
+  times: Map<string, number>;
+  /** Stands in for the removals no longer in `times`: none of them is newer than this. */
+  floor: number;
+}
 
-function readRemovalTimes(): RemovalTimes {
-  const times: RemovalTimes = new Map();
+/** By author did:key. Stored as `[did, [[entryId, time], ...], floor?]` per author. */
+function readRemovals(): Map<string, AuthorRemovals> {
+  const authors = new Map<string, AuthorRemovals>();
   try {
     const parsed: unknown = JSON.parse(localStorage.getItem(REMOVALS_KEY) ?? "[]");
-    if (!Array.isArray(parsed)) return times;
+    if (!Array.isArray(parsed)) return authors;
     for (const author of parsed) {
       if (!Array.isArray(author) || !isStringField(author[0]) || !Array.isArray(author[1])) continue;
-      const removals = author[1].filter((removal): removal is [string, number] =>
+      const times = author[1].filter((removal): removal is [string, number] =>
         Array.isArray(removal) && isStringField(removal[0]) && isNumberField(removal[1]));
-      if (removals.length > 0) times.set(author[0], new Map(removals));
+      const floor = isNumberField(author[2]) ? author[2] : -Infinity;
+      if (times.length > 0 || floor !== -Infinity) authors.set(author[0], { times: new Map(times), floor });
     }
   } catch {
     // Unreadable: start over, like the other records here.
   }
-  return times;
+  return authors;
 }
 
 /**
  * Remembers when entries were withdrawn, long after the removal itself has
  * left the wire log, so a replayed older entry is still recognized.
  */
-function recordRemovalTimes(wires: SignedCatalogWire[]): void {
-  const times = readRemovalTimes();
+function recordRemovals(wires: SignedCatalogWire[]): void {
+  const authors = readRemovals();
   let changed = false;
   for (const wire of wires) {
     if (wire.type !== "tc-town:catalog-remove" || !isNumberField(wire.timestamp)) continue;
-    const removals = times.get(wire.fromId) ?? new Map<string, number>();
-    if ((removals.get(wire.entryId) ?? -Infinity) >= wire.timestamp) continue;
-    removals.set(wire.entryId, wire.timestamp);
-    times.set(wire.fromId, removals);
+    const author = authors.get(wire.fromId) ?? { times: new Map<string, number>(), floor: -Infinity };
+    if (Math.max(author.floor, author.times.get(wire.entryId) ?? -Infinity) >= wire.timestamp) continue;
+    author.times.set(wire.entryId, wire.timestamp);
+    authors.set(wire.fromId, author);
     changed = true;
   }
   if (!changed) return;
 
-  let excess = -MAX_REMOVAL_TIMES;
-  for (const removals of times.values()) excess += removals.size;
-  for (; excess > 0; excess--) {
-    // Forget the oldest record of whoever has the most, so that a flood of
-    // removals by one author doesn't erase what is known about the others.
-    const largest = [...times.values()].reduce((a, b) => (b.size > a.size ? b : a));
-    largest.delete(largest.keys().next().value!);
-  }
+  foldOldRemovals([...authors.values()]);
   try {
-    localStorage.setItem(REMOVALS_KEY, JSON.stringify([...times].map(([fromId, removals]) => [fromId, [...removals]])));
+    localStorage.setItem(REMOVALS_KEY, JSON.stringify([...authors].map(([fromId, { times, floor }]) =>
+      floor === -Infinity ? [fromId, [...times]] : [fromId, [...times], floor])));
   } catch (error) {
     console.warn("catalogStore: failed to persist catalog removal times", error);
   }
+}
+
+/**
+ * Once there are too many removal times, replaces the oldest ones of whoever
+ * has the most by that author's floor. Authors themselves are never dropped:
+ * that would bring back their withdrawn entries, and a floor shared between
+ * authors would let one hide the entries of another. Times still in the future
+ * are kept, even over the limit, because a floor there would also reject what
+ * the author publishes next.
+ */
+function foldOldRemovals(authors: AuthorRemovals[]): void {
+  let excess = authors.reduce((sum, { times }) => sum + times.size, 0) - MAX_REMOVAL_TIMES;
+  if (excess <= 0) return;
+  const now = Date.now();
+  const foldable = authors.map((author) => ({
+    author,
+    // Newest first, so that the oldest can be popped.
+    past: [...author.times].filter(([, time]) => time <= now).reverse().sort((a, b) => b[1] - a[1]),
+  }));
+  for (; excess > 0; excess--) {
+    const { author, past } = foldable.reduce((a, b) => (b.past.length > a.past.length ? b : a));
+    const oldest = past.pop();
+    if (!oldest) return;
+    author.times.delete(oldest[0]);
+    author.floor = Math.max(author.floor, oldest[1]);
+  }
+}
+
+/** Time of the author's newest known removal of any entry, or 0. Peers may reject unknown entries up to this time. */
+export function getNewestRemovalTime(fromId: string): number {
+  const author = readRemovals().get(fromId);
+  return author ? [...author.times.values()].reduce((a, b) => Math.max(a, b), Math.max(0, author.floor)) : 0;
 }
 
 /**
@@ -330,7 +363,7 @@ export function appendCatalogWireLog(wire: SignedCatalogWire): void {
   const log = readWireLog();
   // Includes the logged ones: they may be about to leave the log, and older
   // versions recorded removals nowhere else.
-  recordRemovalTimes([...log, wire]);
+  recordRemovals([...log, wire]);
   const next = log.filter((w) =>
     w.entryId !== wire.entryId ||
     (w.fromId !== wire.fromId && (w.type === "tc-town:catalog-remove" || wire.type === "tc-town:catalog-remove")));
@@ -347,7 +380,7 @@ export function getLastAnnouncement(entryId: string, fromId: string): { time: nu
   // Each of these is trimmed independently, so any of them may lack the entry.
   const removedAt = Math.max(
     wire?.type === "tc-town:catalog-remove" ? wire.timestamp : -Infinity,
-    readRemovalTimes().get(fromId)?.get(entryId) ?? -Infinity,
+    readRemovals().get(fromId)?.times.get(entryId) ?? -Infinity,
   );
   const listedAt = Math.max(
     wire?.type === "tc-town:catalog-entry" ? wire.updatedAt : -Infinity,
@@ -361,12 +394,16 @@ export function getLastAnnouncement(entryId: string, fromId: string): { time: nu
  * Whether the same author is known to have announced something newer about the
  * entry. Peers replay whatever they last saw, so wires can arrive long after
  * they were superseded. A removal wins over an entry of the same time.
+ *
+ * An entry that isn't known to be live must also be newer than the author's
+ * floor, since its removal may be one of those no longer kept individually.
  */
 export function isOutdatedCatalogWire(wire: SignedCatalogWire): boolean {
   const last = getLastAnnouncement(wire.entryId, wire.fromId);
-  if (!last) return false;
-  if (wire.type === "tc-town:catalog-remove") return wire.timestamp < last.time;
-  return wire.updatedAt < last.time || (last.removed && wire.updatedAt === last.time);
+  if (wire.type === "tc-town:catalog-remove") return last !== null && wire.timestamp < last.time;
+  if (last && !last.removed) return wire.updatedAt < last.time;
+  const floor = readRemovals().get(wire.fromId)?.floor ?? -Infinity;
+  return wire.updatedAt <= Math.max(last?.time ?? -Infinity, floor);
 }
 
 // --- profile (author display name) ---------------------------------------------
