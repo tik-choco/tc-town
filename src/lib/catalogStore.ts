@@ -1,7 +1,8 @@
 // Local persistence for the character catalog: what I've published
 // (tc-town:catalog-published-v1), what the network has told me is public
 // (tc-town:catalog-directory-v1), a replayable log of signed catalog wires
-// for late-joiner history sync (tc-town:catalog-wirelog-v1), and this
+// for late-joiner history sync (tc-town:catalog-wirelog-v1), when
+// entries were withdrawn (tc-town:catalog-removals-v1), and this
 // device's author display name (tc-town:catalog-profile-v1). Same
 // defensive-parse + subscribe/notify pattern as lib/worlds.ts. Nothing here
 // touches the P2P layer — see lib/catalog.ts for that — so this module is
@@ -19,9 +20,13 @@ import { keyedItems, trackMutation } from './vault/changeTracker';
 const PUBLISHED_KEY = "tc-town:catalog-published-v1";
 const DIRECTORY_KEY = "tc-town:catalog-directory-v1";
 const WIRELOG_KEY = "tc-town:catalog-wirelog-v1";
+const REMOVALS_KEY = "tc-town:catalog-removals-v1";
 const PROFILE_KEY = "tc-town:catalog-profile-v1";
 /** Applies to entries and removals separately, so neither can push the other out. */
 const MAX_WIRE_LOG = 600;
+// Anyone can sign removals for made-up entries, and localStorage is shared with
+// the user's own characters, so this needs some limit too.
+const MAX_REMOVAL_TIMES = 10_000;
 // The directory learns entries from whatever the network tells it, with no
 // upper bound of its own — an active swarm could grow it indefinitely.
 // receivedAt is refreshed on every upsert (new publish or re-learn of an
@@ -257,6 +262,60 @@ export function loadCatalogWireLog(): SignedCatalogWire[] {
   return readWireLog();
 }
 
+// --- removal times ---------------------------------------------------------------
+
+/** Author did:key -> entryId -> time of the author's newest removal. */
+type RemovalTimes = Map<string, Map<string, number>>;
+
+function readRemovalTimes(): RemovalTimes {
+  const times: RemovalTimes = new Map();
+  try {
+    const parsed: unknown = JSON.parse(localStorage.getItem(REMOVALS_KEY) ?? "[]");
+    if (!Array.isArray(parsed)) return times;
+    for (const author of parsed) {
+      if (!Array.isArray(author) || !isStringField(author[0]) || !Array.isArray(author[1])) continue;
+      const removals = author[1].filter((removal): removal is [string, number] =>
+        Array.isArray(removal) && isStringField(removal[0]) && isNumberField(removal[1]));
+      if (removals.length > 0) times.set(author[0], new Map(removals));
+    }
+  } catch {
+    // Unreadable: start over, like the other records here.
+  }
+  return times;
+}
+
+/**
+ * Remembers when entries were withdrawn, long after the removal itself has
+ * left the wire log, so a replayed older entry is still recognized.
+ */
+function recordRemovalTimes(wires: SignedCatalogWire[]): void {
+  const times = readRemovalTimes();
+  let changed = false;
+  for (const wire of wires) {
+    if (wire.type !== "tc-town:catalog-remove" || !isNumberField(wire.timestamp)) continue;
+    const removals = times.get(wire.fromId) ?? new Map<string, number>();
+    if ((removals.get(wire.entryId) ?? -Infinity) >= wire.timestamp) continue;
+    removals.set(wire.entryId, wire.timestamp);
+    times.set(wire.fromId, removals);
+    changed = true;
+  }
+  if (!changed) return;
+
+  let excess = -MAX_REMOVAL_TIMES;
+  for (const removals of times.values()) excess += removals.size;
+  for (; excess > 0; excess--) {
+    // Forget the oldest record of whoever has the most, so that a flood of
+    // removals by one author doesn't erase what is known about the others.
+    const largest = [...times.values()].reduce((a, b) => (b.size > a.size ? b : a));
+    largest.delete(largest.keys().next().value!);
+  }
+  try {
+    localStorage.setItem(REMOVALS_KEY, JSON.stringify([...times].map(([fromId, removals]) => [fromId, [...removals]])));
+  } catch (error) {
+    console.warn("catalogStore: failed to persist catalog removal times", error);
+  }
+}
+
 /**
  * Records a signed catalog wire for later replay to late joiners (see
  * lib/catalog.ts's connectCatalog). Entry/remove wires are upserted rather
@@ -265,9 +324,14 @@ export function loadCatalogWireLog(): SignedCatalogWire[] {
  * ever produced it. An `entryId` has at most one entry-wire, but a removal
  * only replaces, and is only replaced by, wires of the same author: anyone can
  * sign a removal for any id, and it must not affect another author's entry.
+ * Removal times are also kept separately, beyond this log's cap.
  */
 export function appendCatalogWireLog(wire: SignedCatalogWire): void {
-  const next = readWireLog().filter((w) =>
+  const log = readWireLog();
+  // Includes the logged ones: they may be about to leave the log, and older
+  // versions recorded removals nowhere else.
+  recordRemovalTimes([...log, wire]);
+  const next = log.filter((w) =>
     w.entryId !== wire.entryId ||
     (w.fromId !== wire.fromId && (w.type === "tc-town:catalog-remove" || wire.type === "tc-town:catalog-remove")));
   next.push(wire);
@@ -279,12 +343,18 @@ export function appendCatalogWireLog(wire: SignedCatalogWire): void {
 /** The newest announcement known for this entry by this author, or null. */
 export function getLastAnnouncement(entryId: string, fromId: string): { time: number; removed: boolean } | null {
   const wire = readWireLog().find((w) => w.entryId === entryId && w.fromId === fromId);
-  if (wire?.type === "tc-town:catalog-remove") return { time: wire.timestamp, removed: true };
-  // The log and the directory are trimmed independently, so either may lack the entry.
   const listed = getCatalogEntry(entryId);
-  const times = [wire?.updatedAt, listed?.fromId === fromId ? listed.updatedAt : undefined]
-    .filter((time) => time !== undefined);
-  return times.length > 0 ? { time: Math.max(...times), removed: false } : null;
+  // Each of these is trimmed independently, so any of them may lack the entry.
+  const removedAt = Math.max(
+    wire?.type === "tc-town:catalog-remove" ? wire.timestamp : -Infinity,
+    readRemovalTimes().get(fromId)?.get(entryId) ?? -Infinity,
+  );
+  const listedAt = Math.max(
+    wire?.type === "tc-town:catalog-entry" ? wire.updatedAt : -Infinity,
+    listed?.fromId === fromId ? listed.updatedAt : -Infinity,
+  );
+  const time = Math.max(removedAt, listedAt);
+  return time === -Infinity ? null : { time, removed: removedAt >= listedAt };
 }
 
 /**

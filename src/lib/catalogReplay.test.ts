@@ -2,7 +2,7 @@
 import { createDidIdentity, signStringWithDidIdentity, stableStringify, type DidIdentity } from "@tik-choco/mistai/identity";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { connectCatalog, disconnectCatalog, publishCharacter, unpublishCharacter } from "./catalog";
-import { appendCatalogWireLog, getCatalogEntry, loadCatalogWireLog, removeCatalogEntry } from "./catalogStore";
+import { appendCatalogWireLog, getCatalogEntry, getLastAnnouncement, loadCatalogWireLog, removeCatalogEntry } from "./catalogStore";
 import type { CatalogEntryWire, CatalogRemoveWire, SignedCatalogWire } from "./catalogTypes";
 import { createCharacter } from "./characterStorage";
 import { EVENT_RAW, getNode, storage_add, subscribeEvent } from "./mistClient";
@@ -140,6 +140,59 @@ it("doesn't let removals push entries out of the history, or the reverse", () =>
   for (let i = 0; i <= 600; i++) appendCatalogWireLog(wire("tc-town:catalog-entry", `e${i}`));
   expect([count("tc-town:catalog-entry"), count("tc-town:catalog-remove")]).toEqual([600, 600]);
   expect(loadCatalogWireLog().some(({ entryId }) => entryId === "kept" || entryId === "r0")).toBe(false);
+});
+
+const dummyRemoval = (entryId: string, fromId = "did:key:dummy", timestamp = 1): CatalogRemoveWire =>
+  ({ type: "tc-town:catalog-remove", entryId, fromId, timestamp, signature: "" });
+
+it("still rejects the old entry after 600 later removals, and lists one published again", async () => {
+  await receive(entry(10), removal(20), removal(99, stranger));
+  for (let i = 0; i < 601; i++) appendCatalogWireLog(dummyRemoval(`r${i}`));
+  expect(loadCatalogWireLog().some(({ entryId }) => entryId === "nora")).toBe(false);
+  disconnectCatalog();
+
+  await receive(entry(10), entry(20));
+  expect(getCatalogEntry("nora")).toBeNull();
+  await receive(entry(30));
+  expect(getCatalogEntry("nora")).toMatchObject({ cid: "cid-30", fromId: author.did });
+  await receive(removal(20), entry(10));
+  expect(getCatalogEntry("nora")).toMatchObject({ cid: "cid-30" });
+});
+
+it("remembers the removal even after the entry published again was forgotten", async () => {
+  await receive(removal(20), entry(30));
+  removeCatalogEntry("nora");
+  localStorage.removeItem("tc-town:catalog-wirelog-v1");
+  await receive(entry(10));
+  expect(getCatalogEntry("nora")).toBeNull();
+});
+
+it("keeps removals logged by a version that had no separate record", async () => {
+  const old = [await removal(20), ...Array.from({ length: 599 }, (_, i) => dummyRemoval(`r${i}`))];
+  localStorage.setItem("tc-town:catalog-wirelog-v1", JSON.stringify(old));
+  appendCatalogWireLog(dummyRemoval("last"));
+  expect(loadCatalogWireLog().some(({ entryId }) => entryId === "nora")).toBe(false);
+  await receive(entry(10));
+  expect(getCatalogEntry("nora")).toBeNull();
+});
+
+it("limits the removal times without letting one author erase another's", () => {
+  const flood = Array.from({ length: 10_000 }, (_, i) => [`r${i}`, 1]);
+  localStorage.setItem("tc-town:catalog-removals-v1", JSON.stringify([["did:key:nora", [["nora", 20]]], ["did:key:dummy", flood]]));
+  appendCatalogWireLog(dummyRemoval("last"));
+  expect(getLastAnnouncement("nora", "did:key:nora")).toEqual({ time: 20, removed: true });
+  expect(getLastAnnouncement("last", "did:key:dummy")).toEqual({ time: 1, removed: true });
+  expect(getLastAnnouncement("r1", "did:key:dummy")).toBeNull();
+  expect(getLastAnnouncement("r2", "did:key:dummy")).toEqual({ time: 1, removed: true });
+});
+
+it("treats an unreadable removal record as empty", async () => {
+  for (const broken of ["{", "{}", '[null,["did:key:dummy",[null,["x","y"]]]]']) {
+    localStorage.setItem("tc-town:catalog-removals-v1", broken);
+    expect(getLastAnnouncement("x", "did:key:dummy")).toBeNull();
+  }
+  await receive(removal(20), entry(10));
+  expect(getCatalogEntry("nora")).toBeNull();
 });
 
 it("sends times peers accept even when this device's clock was set back", async () => {
