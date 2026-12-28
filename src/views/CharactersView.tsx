@@ -194,6 +194,7 @@ export function CharactersView({ focusName = false, savedCharacterId }: { focusN
   const [publishState, setPublishState] = useState<PublishState | null>(null);
   const [publishBusy, setPublishBusy] = useState(false);
   const [publishError, setPublishError] = useState<string | null>(null);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
   const [linkCopied, setLinkCopied] = useState(false);
   const copiedTimer = useRef<number | undefined>(undefined);
   const [publishPromptDismissed, setPublishPromptDismissed] = useState(false);
@@ -395,22 +396,35 @@ export function CharactersView({ focusName = false, savedCharacterId }: { focusN
     scheduleAutoSave();
   }
 
-  function handleDelete() {
-    if (!draft) return;
-    let message = fill(messages.deleteConfirm, { name: draft.sheet.name || messages.unnamed });
-    // Deleting only removes the local character; a shared copy stays available.
-    if (publishState) {
-      const stop = publishState.visibility === "public" ? messages.unpublish : messages.stopSharing;
-      message += `\n\n${fill(messages.deleteConfirmShared, { stop })}`;
+  async function handleDelete() {
+    if (!draft || publishBusy) return;
+    const { id } = draft;
+    const name = draft.sheet.name || messages.unnamed;
+    const shared = getPublishState(id) !== null;
+    let message = fill(messages.deleteConfirm, { name });
+    if (shared) message += `\n\n${messages.deleteConfirmShared}`;
+    if (!window.confirm(message)) return;
+    setDeleteError(null);
+    // Once the character is gone nothing here can stop sharing it, so stop
+    // first and keep the character (and any pending edits) if that fails.
+    if (shared) {
+      setPublishBusy(true);
+      try {
+        await unpublishCharacter(id);
+      } catch (error) {
+        setDeleteError(fill(messages.deleteShareError, { name, error: error instanceof Error ? error.message : String(error) }));
+        return;
+      } finally {
+        setPublishBusy(false);
+      }
     }
-    const ok = window.confirm(message);
-    if (!ok) return;
     // Drop any pending auto-save so the deleted character can't be resurrected
-    // by a debounced write firing after the delete.
-    cancelAutoSave();
-    deleteCharacter(draft.id);
+    // by a debounced write firing after the delete. Another character may have
+    // been selected while sharing was being stopped; leave its edits alone.
+    if (draftRef.current?.id === id) cancelAutoSave();
+    deleteCharacter(id);
     setCreateStatus(null);
-    setSelectedId(null);
+    setSelectedId((current) => (current === id ? null : current));
     setCharacters(listCharacters());
   }
 
@@ -843,12 +857,13 @@ export function CharactersView({ focusName = false, savedCharacterId }: { focusN
                     <Download size={16} />
                     {exportBusy ? messages.exporting : messages.export}
                   </button>
-                  <button class="cv-btn cv-btn-danger" type="button" onClick={handleDelete}>
+                  <button class="cv-btn cv-btn-danger" type="button" onClick={() => void handleDelete()} disabled={publishBusy}>
                     <Trash2 size={16} />
                     {messages.delete}
                   </button>
                 </div>
               </header>
+              {deleteError && <p class="cv-status cv-status-error" role="alert">{deleteError}</p>}
               {exportError && <p class="cv-status cv-status-error">{exportError}</p>}
               {autoFillError && <p class="cv-status cv-status-error">{fill(messages.autoFillError, { error: autoFillError })}</p>}
               {improveError && <p class="cv-status cv-status-error">{fill(messages.improveError, { error: improveError })}</p>}

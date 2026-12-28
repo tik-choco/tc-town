@@ -76,7 +76,10 @@ export type {
 const HISTORY_REQUEST_DELAY_MS = 700;
 const ANSWER_THROTTLE_MS = 3000;
 const REPUBLISH_DEBOUNCE_MS = 2000;
+const CONNECT_TIMEOUT_MS = 15_000;
 const checkedVrmCids = new Set<string>();
+/** How often each character was withdrawn, so a slower publish can notice it. */
+const withdrawalCounts = new Map<string, number>();
 
 // --- publishing -----------------------------------------------------------------
 
@@ -111,6 +114,12 @@ export async function publishCharacter(
 ): Promise<PublishState> {
   const character = getCharacter(characterId);
   if (!character) throw new Error(`catalog: character not found: ${characterId}`);
+  const withdrawals = withdrawalCounts.get(characterId);
+  function checkStillWanted() {
+    if (withdrawalCounts.get(characterId) !== withdrawals || !getCharacter(characterId)) {
+      throw new Error("catalog: sharing was stopped while publishing");
+    }
+  }
   // Fail before anything is recorded or uploaded if the DID can't be read.
   if (visibility === "public") await ensureDidIdentity();
 
@@ -147,6 +156,7 @@ export async function publishCharacter(
     new TextEncoder().encode(JSON.stringify(payload)),
   );
 
+  checkStillWanted();
   const now = Date.now();
   const existing = getPublishState(characterId);
   const nextState: PublishState = {
@@ -162,7 +172,7 @@ export async function publishCharacter(
   markRepublishBaseline(characterId, character.updatedAt);
 
   if (visibility === "public") {
-    await connectCatalog();
+    await connectCatalogWithTimeout();
     const identity = await ensureDidIdentity();
     const profile = getCatalogProfile();
     const unsigned = {
@@ -179,6 +189,7 @@ export async function publishCharacter(
     };
     const wire: CatalogEntryWire = { ...unsigned, signature: await signWireFields(unsigned) };
     const node = await getNode();
+    checkStillWanted();
     node.sendMessage(null, wire, DELIVERY_RELIABLE, CATALOG_ROOM_ID);
     appendCatalogWireLog(wire);
     // Own broadcasts aren't echoed back by mist, so reflect it into the local
@@ -202,30 +213,75 @@ export async function publishCharacter(
   return nextState;
 }
 
-/** Removes local PublishState; if it was "public", also broadcasts a signed removal so peers drop it from their directory. */
+/** Joins the catalog room, giving up on an attempt that never settles so the caller can retry. */
+async function connectCatalogWithTimeout(): Promise<void> {
+  const connecting = connectCatalog();
+  const generation = connectionGeneration;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await Promise.race([
+      connecting,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => {
+          reject(new Error("Catalog connection timed out"));
+          // Drop the stuck attempt, unless someone already started a new one.
+          if (generation === connectionGeneration) disconnectCatalog();
+        }, CONNECT_TIMEOUT_MS);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * Stops sharing a character. If it is listed in the public catalog, broadcasts
+ * a signed removal so peers drop it from their directory. The local
+ * PublishState is removed only after that succeeds: a rejected call leaves the
+ * character marked as shared, so it can simply be retried.
+ */
 export async function unpublishCharacter(characterId: string): Promise<void> {
   const existing = getPublishState(characterId);
   if (!existing) return;
-  // Fail before the local state changes if the DID can't be read.
-  if (existing.visibility === "public") await ensureDidIdentity();
-  removePublishState(characterId);
-  clearRepublishBaseline(characterId);
 
-  if (existing.visibility === "public") {
-    await connectCatalog();
+  // Switching from "public" to "unlisted" sends no removal, so an unlisted
+  // character may still have a public entry of ours to withdraw. The entry can
+  // also be someone else's: imported characters keep their original id.
+  const announcedBy = [
+    getCatalogEntry(characterId)?.fromId,
+    ...loadCatalogWireLog()
+      .filter((wire) => wire.type === "tc-town:catalog-entry" && wire.entryId === characterId)
+      .map((wire) => wire.fromId),
+  ].filter((fromId) => fromId !== undefined);
+
+  let sendRemoval: (() => void) | null = null;
+  if (existing.visibility === "public" || announcedBy.length > 0) {
     const identity = await ensureDidIdentity();
-    const unsigned = {
-      type: "tc-town:catalog-remove" as const,
-      entryId: characterId,
-      fromId: identity.did,
-      timestamp: Date.now(),
-    };
-    const wire: CatalogRemoveWire = { ...unsigned, signature: await signWireFields(unsigned) };
-    const node = await getNode();
-    node.sendMessage(null, wire, DELIVERY_RELIABLE, CATALOG_ROOM_ID);
-    appendCatalogWireLog(wire);
-    removeCatalogEntry(characterId);
+    if (existing.visibility === "public" || announcedBy.includes(identity.did)) {
+      const unsigned = {
+        type: "tc-town:catalog-remove" as const,
+        entryId: characterId,
+        fromId: identity.did,
+        timestamp: Date.now(),
+      };
+      const wire: CatalogRemoveWire = { ...unsigned, signature: await signWireFields(unsigned) };
+      await connectCatalogWithTimeout();
+      const node = await getNode();
+      sendRemoval = () => {
+        node.sendMessage(null, wire, DELIVERY_RELIABLE, CATALOG_ROOM_ID);
+        appendCatalogWireLog(wire);
+        removeCatalogEntry(characterId);
+      };
+    }
   }
+
+  // No awaits from here on: a publish still in flight either announced itself
+  // before this removal, or sees the new count and stops.
+  sendRemoval?.();
+  withdrawalCounts.set(characterId, (withdrawalCounts.get(characterId) ?? 0) + 1);
+  clearRepublishBaseline(characterId);
+  removePublishState(characterId);
+  if (getPublishState(characterId)) throw new Error("The sharing record could not be removed");
 }
 
 // --- auto-republish on character edit --------------------------------------------
@@ -400,7 +456,11 @@ export async function connectCatalog(): Promise<void> {
         node.sendMessage(null, request, DELIVERY_RELIABLE, CATALOG_ROOM_ID);
       });
     }, HISTORY_REQUEST_DELAY_MS);
-  })();
+  })().catch((error) => {
+    // Let the next call try again instead of returning this failure forever.
+    if (generation === connectionGeneration) connectPromise = null;
+    throw error;
+  });
   return connectPromise;
 }
 

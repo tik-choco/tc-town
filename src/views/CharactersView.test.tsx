@@ -1,12 +1,12 @@
 // @vitest-environment happy-dom
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AppSettingsProvider } from "../hooks/useAppSettings";
 import importMessages from "../i18n/characterImport.json";
 import characterMessages from "../i18n/characters.json";
 import axisMessages from "../i18n/characterEvaluationAxes.json";
 import worldMessages from "../i18n/worlds.json";
-import { getPublishState } from "../lib/catalog";
+import { getPublishState, unpublishCharacter } from "../lib/catalog";
 import { CHARACTER_AXES } from "../lib/characterEvaluation";
 import { createCharacter, getCharacter, listCharacters, saveCharacter } from "../lib/characterStorage";
 import firstRunMessages from "../i18n/firstRun.json";
@@ -18,6 +18,7 @@ vi.mock("../lib/network", () => ({ rooms: {} }));
 vi.mock("../lib/catalog", () => ({
   getPublishState: vi.fn(() => null),
   subscribePublished: () => () => {},
+  unpublishCharacter: vi.fn(),
   shareLinkForCid: (cid: string) => `https://example.invalid/#${cid}`,
 }));
 vi.mock("@tik-choco/mistai/preact", () => ({
@@ -40,6 +41,7 @@ afterEach(() => {
   cleanup();
   localStorage.clear();
   vi.restoreAllMocks();
+  vi.mocked(unpublishCharacter).mockReset();
 });
 
 describe.each(LANGUAGES)("CharactersView (%s)", (language) => {
@@ -109,7 +111,7 @@ describe.each(LANGUAGES)("CharactersView (%s)", (language) => {
     expect(saved.sheet).toEqual({ ...saved.sheet, name: "Mika $&", summary: "", persona: "Calm 静か", notes: "" });
   });
 
-  it("separates deleting from sharing in the confirmation", async () => {
+  it("explains in the confirmation that deleting also stops sharing", async () => {
     vi.mocked(loadAppSettings).mockReturnValue({ theme: "light", language });
     const text = characterMessages[language];
     const { id } = createCharacter("Mika $&");
@@ -129,11 +131,49 @@ describe.each(LANGUAGES)("CharactersView (%s)", (language) => {
         if (stop) expect(await screen.findByRole("button", { name: stop })).toBeTruthy();
         fireEvent.click(await screen.findByRole("button", { name: text.delete }));
         expect(confirm).toHaveBeenLastCalledWith(
-          stop ? `${question}\n\n${text.deleteConfirmShared.replace("{stop}", stop)}` : question);
+          stop ? `${question}\n\n${text.deleteConfirmShared}` : question);
         expect(getCharacter(id)).toBeTruthy();
+        expect(unpublishCharacter).not.toHaveBeenCalled();
         expectNoJapanese(language);
         unmount();
       }
+    } finally {
+      vi.mocked(getPublishState).mockReturnValue(null);
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("keeps a shared character until sharing has stopped, and lets the user retry", async () => {
+    vi.mocked(loadAppSettings).mockReturnValue({ theme: "light", language });
+    const text = characterMessages[language];
+    const { id } = createCharacter("Mika $&");
+    vi.stubGlobal("confirm", () => true);
+    vi.mocked(getPublishState).mockReturnValue(
+      { characterId: id, visibility: "public", cid: "dummy-cid", publishedAt: 1, updatedAt: 1 });
+    vi.mocked(unpublishCharacter).mockRejectedValueOnce(new Error("offline"));
+    try {
+      render(<AppSettingsProvider><CharactersView /></AppSettingsProvider>);
+      const deleteButton = () => screen.getByRole<HTMLButtonElement>("button", { name: text.delete });
+      fireEvent.input(await screen.findByPlaceholderText(text.placeholder_persona), { target: { value: "Calm" } });
+      fireEvent.click(deleteButton());
+      const error = text.deleteShareError.replace("{name}", () => "Mika $&").replace("{error}", "offline");
+      expect((await screen.findByRole("alert")).textContent).toBe(error);
+      expect(getCharacter(id)).toBeTruthy();
+      expectNoJapanese(language);
+      // The edit made just before the failed delete is still saved.
+      await waitFor(() => expect(getCharacter(id)?.sheet.persona).toBe("Calm"), { timeout: 2000 });
+
+      let stopped!: () => void;
+      vi.mocked(unpublishCharacter).mockReturnValueOnce(new Promise((resolve) => { stopped = resolve; }));
+      fireEvent.click(deleteButton());
+      await waitFor(() => expect(deleteButton().disabled).toBe(true));
+      expect(screen.queryByRole("alert")).toBeNull();
+      expect(unpublishCharacter).toHaveBeenLastCalledWith(id);
+      expect(getCharacter(id)).toBeTruthy();
+
+      await act(async () => stopped());
+      await waitFor(() => expect(getCharacter(id)).toBeUndefined());
+      expect(screen.queryByRole("button", { name: text.delete })).toBeNull();
     } finally {
       vi.mocked(getPublishState).mockReturnValue(null);
       vi.unstubAllGlobals();
@@ -162,6 +202,21 @@ describe.each(LANGUAGES)("CharactersView (%s)", (language) => {
     }
     expectNoJapanese(language);
   });
+});
+
+it("deletes a character that isn't shared right away", async () => {
+  const text = characterMessages.en;
+  vi.mocked(loadAppSettings).mockReturnValue({ theme: "light", language: "en" });
+  const { id } = createCharacter("Mika");
+  vi.stubGlobal("confirm", () => true);
+  try {
+    render(<AppSettingsProvider><CharactersView /></AppSettingsProvider>);
+    fireEvent.click(await screen.findByRole("button", { name: text.delete }));
+    expect(getCharacter(id)).toBeUndefined();
+    expect(unpublishCharacter).not.toHaveBeenCalled();
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });
 
 it("shows the same Japanese evaluation axes that the judge is given", () => {
