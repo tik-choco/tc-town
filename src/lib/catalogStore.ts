@@ -20,6 +20,7 @@ const PUBLISHED_KEY = "tc-town:catalog-published-v1";
 const DIRECTORY_KEY = "tc-town:catalog-directory-v1";
 const WIRELOG_KEY = "tc-town:catalog-wirelog-v1";
 const PROFILE_KEY = "tc-town:catalog-profile-v1";
+/** Applies to entries and removals separately, so neither can push the other out. */
 const MAX_WIRE_LOG = 600;
 // The directory learns entries from whatever the network tells it, with no
 // upper bound of its own — an active swarm could grow it indefinitely.
@@ -258,20 +259,44 @@ export function loadCatalogWireLog(): SignedCatalogWire[] {
 
 /**
  * Records a signed catalog wire for later replay to late joiners (see
- * lib/catalog.ts's connectCatalog). Entry/remove wires are upserted by
- * `entryId` rather than appended verbatim: a late joiner only needs each
- * entry's CURRENT state (its latest entry-wire, or a remove-wire tombstone),
- * not every edit that ever produced it. This also keeps the log naturally
- * bounded by the number of distinct entries ever seen, well under the
- * 600-wire cap, even with the ~2s debounced auto-republish on every
- * character edit.
+ * lib/catalog.ts's connectCatalog). Entry/remove wires are upserted rather
+ * than appended verbatim: a late joiner only needs each entry's CURRENT state
+ * (its latest entry-wire, or a remove-wire tombstone), not every edit that
+ * ever produced it. An `entryId` has at most one entry-wire, but a removal
+ * only replaces, and is only replaced by, wires of the same author: anyone can
+ * sign a removal for any id, and it must not affect another author's entry.
  */
 export function appendCatalogWireLog(wire: SignedCatalogWire): void {
-  const log = readWireLog();
-  const entryId = typeof wire.entryId === "string" ? wire.entryId : undefined;
-  const next = entryId ? [...log.filter((w) => w.entryId !== entryId), wire] : [...log, wire];
-  const trimmed = next.length > MAX_WIRE_LOG ? next.slice(next.length - MAX_WIRE_LOG) : next;
-  writeWireLog(trimmed);
+  const next = readWireLog().filter((w) =>
+    w.entryId !== wire.entryId ||
+    (w.fromId !== wire.fromId && (w.type === "tc-town:catalog-remove" || wire.type === "tc-town:catalog-remove")));
+  next.push(wire);
+  const sameType = next.filter((w) => w.type === wire.type);
+  const dropped = new Set(sameType.slice(0, Math.max(0, sameType.length - MAX_WIRE_LOG)));
+  writeWireLog(next.filter((w) => !dropped.has(w)));
+}
+
+/** The newest announcement known for this entry by this author, or null. */
+export function getLastAnnouncement(entryId: string, fromId: string): { time: number; removed: boolean } | null {
+  const wire = readWireLog().find((w) => w.entryId === entryId && w.fromId === fromId);
+  if (wire?.type === "tc-town:catalog-remove") return { time: wire.timestamp, removed: true };
+  // The log and the directory are trimmed independently, so either may lack the entry.
+  const listed = getCatalogEntry(entryId);
+  const times = [wire?.updatedAt, listed?.fromId === fromId ? listed.updatedAt : undefined]
+    .filter((time) => time !== undefined);
+  return times.length > 0 ? { time: Math.max(...times), removed: false } : null;
+}
+
+/**
+ * Whether the same author is known to have announced something newer about the
+ * entry. Peers replay whatever they last saw, so wires can arrive long after
+ * they were superseded. A removal wins over an entry of the same time.
+ */
+export function isOutdatedCatalogWire(wire: SignedCatalogWire): boolean {
+  const last = getLastAnnouncement(wire.entryId, wire.fromId);
+  if (!last) return false;
+  if (wire.type === "tc-town:catalog-remove") return wire.timestamp < last.time;
+  return wire.updatedAt < last.time || (last.removed && wire.updatedAt === last.time);
 }
 
 // --- profile (author display name) ---------------------------------------------

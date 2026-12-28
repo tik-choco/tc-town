@@ -42,7 +42,9 @@ import {
   appendCatalogWireLog,
   getCatalogEntry,
   getCatalogProfile,
+  getLastAnnouncement,
   getPublishState,
+  isOutdatedCatalogWire,
   listPublished,
   loadCatalogWireLog,
   removeCatalogEntry,
@@ -165,12 +167,18 @@ export async function publishCharacter(
     new TextEncoder().encode(JSON.stringify(payload)),
   );
 
-  const sendRemoval = visibility === "unlisted" ? await prepareRemoval(characterId) : null;
+  let sendRemoval = visibility === "unlisted" ? await prepareRemoval(characterId) : null;
+  const ownDid = visibility === "public" ? (await ensureDidIdentity()).did : null;
 
   // No awaits from here until the state is recorded, as in unpublishCharacter.
   checkStillWanted();
-  sendRemoval?.();
-  const now = Date.now();
+  while (sendRemoval && !sendRemoval()) {
+    sendRemoval = await prepareRemoval(characterId);
+    checkStillWanted();
+  }
+  // Peers ignore entries that aren't newer than our removal, even if this device's clock was set back.
+  const lastTime = ownDid ? getLastAnnouncement(characterId, ownDid)?.time ?? 0 : 0;
+  const now = Math.max(Date.now(), lastTime + 1);
   const existing = getPublishState(characterId);
   const nextState: PublishState = {
     characterId,
@@ -207,6 +215,7 @@ export async function publishCharacter(
     const wire: CatalogEntryWire = { ...unsigned, signature: await signWireFields(unsigned) };
     const node = await getNode();
     checkStillWanted();
+    if (isOutdatedCatalogWire(wire)) return nextState; // a newer publish was faster
     node.sendMessage(null, wire, DELIVERY_RELIABLE, CATALOG_ROOM_ID);
     appendCatalogWireLog(wire);
     // Own broadcasts aren't echoed back by mist, so reflect it into the local
@@ -253,10 +262,12 @@ async function connectCatalogWithTimeout(): Promise<void> {
 
 /**
  * Signs a removal and joins the catalog room if the character has a public
- * entry of ours, and returns a function that sends it. Returns null if there
- * is nothing to withdraw.
+ * entry of ours, and returns a function that sends it. That function sends
+ * nothing and returns false if a publish finished after the signing, because
+ * peers would ignore the older removal; prepare a new one then. Returns null if
+ * there is nothing to withdraw.
  */
-async function prepareRemoval(characterId: string): Promise<(() => void) | null> {
+async function prepareRemoval(characterId: string): Promise<(() => boolean) | null> {
   const isPublic = getPublishState(characterId)?.visibility === "public";
   // Older versions sent no removal when switching to "unlisted", so an unlisted
   // character may still have a public entry of ours to withdraw. The entry can
@@ -271,19 +282,26 @@ async function prepareRemoval(characterId: string): Promise<(() => void) | null>
 
   const identity = await ensureDidIdentity();
   if (!isPublic && !announcedBy.includes(identity.did)) return null;
+  await connectCatalogWithTimeout();
+  const node = await getNode();
   const unsigned = {
     type: "tc-town:catalog-remove" as const,
     entryId: characterId,
     fromId: identity.did,
-    timestamp: Date.now(),
+    // Peers ignore a removal older than the entry, even if this device's clock was set back.
+    timestamp: Math.max(
+      Date.now(),
+      getLastAnnouncement(characterId, identity.did)?.time ?? 0,
+      getPublishState(characterId)?.updatedAt ?? 0,
+    ),
   };
   const wire: CatalogRemoveWire = { ...unsigned, signature: await signWireFields(unsigned) };
-  await connectCatalogWithTimeout();
-  const node = await getNode();
   return () => {
+    if (isOutdatedCatalogWire(wire)) return false;
     node.sendMessage(null, wire, DELIVERY_RELIABLE, CATALOG_ROOM_ID);
     appendCatalogWireLog(wire);
     removeCatalogEntry(characterId);
+    return true;
   };
 }
 
@@ -295,11 +313,11 @@ async function prepareRemoval(characterId: string): Promise<(() => void) | null>
  */
 export async function unpublishCharacter(characterId: string): Promise<void> {
   if (!getPublishState(characterId)) return;
-  const sendRemoval = await prepareRemoval(characterId);
+  let sendRemoval = await prepareRemoval(characterId);
 
   // No awaits from here on: a publish still in flight either announced itself
   // before this removal, or sees the new count and stops.
-  sendRemoval?.();
+  while (sendRemoval && !sendRemoval()) sendRemoval = await prepareRemoval(characterId);
   countSharingChange(characterId);
   clearRepublishBaseline(characterId);
   removePublishState(characterId);
@@ -379,6 +397,7 @@ async function handleEntryWire(wire: CatalogEntryWire): Promise<void> {
   }
   const existing = getCatalogEntry(wire.entryId);
   if (existing && existing.fromId !== wire.fromId) return; // first-seen wins
+  if (isOutdatedCatalogWire(wire)) return;
   upsertCatalogEntry({
     entryId: wire.entryId,
     name: wire.name,
@@ -396,14 +415,15 @@ async function handleEntryWire(wire: CatalogEntryWire): Promise<void> {
 }
 
 async function handleRemoveWire(wire: CatalogRemoveWire): Promise<void> {
-  if (typeof wire.entryId !== "string" || wire.entryId === "") return;
+  if (typeof wire.entryId !== "string" || wire.entryId === "" || !Number.isFinite(wire.timestamp)) return;
   if (!(await verifyWire(wire))) {
     console.warn("catalog: discarding remove wire with invalid signature", wire.entryId);
     return;
   }
-  const existing = getCatalogEntry(wire.entryId);
-  if (!existing || existing.fromId !== wire.fromId) return; // author-only, mirrors tc-chat's applyPostDelete
-  removeCatalogEntry(wire.entryId);
+  if (isOutdatedCatalogWire(wire)) return;
+  // Author-only, mirrors tc-chat's applyPostDelete.
+  if (getCatalogEntry(wire.entryId)?.fromId === wire.fromId) removeCatalogEntry(wire.entryId);
+  // Recorded even if the entry isn't listed here: a peer that missed the removal may still replay it.
   appendCatalogWireLog(wire);
 }
 

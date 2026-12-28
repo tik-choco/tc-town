@@ -1,0 +1,175 @@
+// @vitest-environment happy-dom
+import { createDidIdentity, signStringWithDidIdentity, stableStringify, type DidIdentity } from "@tik-choco/mistai/identity";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { connectCatalog, disconnectCatalog, publishCharacter, unpublishCharacter } from "./catalog";
+import { appendCatalogWireLog, getCatalogEntry, loadCatalogWireLog, removeCatalogEntry } from "./catalogStore";
+import type { CatalogEntryWire, CatalogRemoveWire, SignedCatalogWire } from "./catalogTypes";
+import { createCharacter } from "./characterStorage";
+import { EVENT_RAW, getNode, storage_add, subscribeEvent } from "./mistClient";
+import { signWireFields, verifyWire } from "./wireSign";
+
+vi.mock("./mistClient", async (importOriginal) => ({
+  ...await importOriginal<typeof import("./mistClient")>(),
+  getNode: vi.fn(),
+  storage_add: vi.fn(),
+  subscribeEvent: vi.fn(() => () => {}),
+  localNodeId: () => "self",
+}));
+vi.mock("./wireSign", async (importOriginal) => {
+  const original = await importOriginal<typeof import("./wireSign")>();
+  return { signWireFields: vi.fn(original.signWireFields), verifyWire: vi.fn(original.verifyWire) };
+});
+
+const sendMessage = vi.fn();
+let author: DidIdentity;
+let stranger: DidIdentity;
+
+beforeEach(async () => {
+  localStorage.clear();
+  sendMessage.mockReset();
+  vi.mocked(subscribeEvent).mockClear();
+  vi.mocked(storage_add).mockReset().mockResolvedValue("dummy-cid");
+  vi.mocked(getNode, { partial: true }).mockResolvedValue({
+    joinRoomAsync: vi.fn().mockResolvedValue(undefined), leaveRoom: vi.fn(), sendMessage,
+  });
+  [author, stranger] = await Promise.all([createDidIdentity(), createDidIdentity()]);
+});
+
+afterEach(() => {
+  disconnectCatalog();
+  vi.restoreAllMocks();
+});
+
+async function sign<T extends Record<string, unknown>>(identity: DidIdentity, fields: T) {
+  return { ...fields, signature: await signStringWithDidIdentity(identity, stableStringify(fields)) };
+}
+
+function entry(updatedAt: number, by = author, entryId = "nora"): Promise<CatalogEntryWire> {
+  return sign(by, {
+    type: "tc-town:catalog-entry" as const, entryId, name: `v${updatedAt}`, summary: "", hasVrm: false,
+    cid: `cid-${updatedAt}`, fromId: by.did, fromName: "", publishedAt: 1, updatedAt,
+  });
+}
+
+function removal(timestamp: number, by = author, entryId = "nora"): Promise<CatalogRemoveWire> {
+  return sign(by, { type: "tc-town:catalog-remove" as const, entryId, fromId: by.did, timestamp });
+}
+
+/** Delivers wires one by one, as if a peer sent them, and waits until each is handled. */
+async function receive(...wires: Promise<Record<string, unknown>>[]) {
+  await connectCatalog();
+  const listener = vi.mocked(subscribeEvent).mock.lastCall![0];
+  for (const wire of await Promise.all(wires)) {
+    vi.mocked(verifyWire).mockClear();
+    listener(EVENT_RAW, "peer", new TextEncoder().encode(JSON.stringify(wire)), "");
+    expect(verifyWire).toHaveBeenCalledTimes(1);
+    await vi.mocked(verifyWire).mock.results[0].value;
+    await new Promise((resolve) => setTimeout(resolve));
+  }
+}
+
+const loggedTypes = () => loadCatalogWireLog().map((wire) => [wire.type, wire.fromId]);
+
+it("keeps a withdrawn entry off the list when a peer replays it", async () => {
+  await receive(entry(10));
+  expect(getCatalogEntry("nora")).toMatchObject({ updatedAt: 10 });
+  await receive(removal(20), entry(10), entry(20));
+  expect(getCatalogEntry("nora")).toBeNull();
+  expect(loggedTypes()).toEqual([["tc-town:catalog-remove", author.did]]);
+});
+
+it("remembers a removal of an entry it never listed, and still does after reconnecting", async () => {
+  await receive(removal(20));
+  disconnectCatalog();
+  await receive(entry(10));
+  expect(getCatalogEntry("nora")).toBeNull();
+});
+
+it("lists an entry published again after the removal, and ignores replays of anything older", async () => {
+  await receive(removal(20), entry(30));
+  expect(getCatalogEntry("nora")).toMatchObject({ cid: "cid-30" });
+  await receive(removal(20), entry(10));
+  expect(getCatalogEntry("nora")).toMatchObject({ cid: "cid-30" });
+  await receive(entry(40));
+  expect(getCatalogEntry("nora")).toMatchObject({ cid: "cid-40" });
+  await receive(removal(50));
+  expect(getCatalogEntry("nora")).toBeNull();
+});
+
+it("ignores a removal by another author, before and after the entry arrives", async () => {
+  await receive(removal(99, stranger), entry(10));
+  expect(getCatalogEntry("nora")).toMatchObject({ fromId: author.did });
+  await receive(removal(100, stranger));
+  expect(getCatalogEntry("nora")).toMatchObject({ fromId: author.did });
+  // The entry must also stay in the history passed on to other peers.
+  expect(loggedTypes()).toContainEqual(["tc-town:catalog-entry", author.did]);
+
+  // Nor can another author's wires undo the real author's removal.
+  await receive(removal(20), removal(101, stranger), entry(102, stranger));
+  removeCatalogEntry("nora");
+  await receive(entry(10));
+  expect(getCatalogEntry("nora")).toBeNull();
+});
+
+it("ignores removals with a forged signature or an invalid time", async () => {
+  await receive(entry(10));
+  await receive(removal(20).then((wire) => ({ ...wire, timestamp: 30 })));
+  expect(getCatalogEntry("nora")).toBeTruthy();
+  const listener = vi.mocked(subscribeEvent).mock.lastCall![0];
+  vi.mocked(verifyWire).mockClear();
+  listener(EVENT_RAW, "peer", new TextEncoder().encode(JSON.stringify({ ...await removal(20), timestamp: "x" })), "");
+  expect(verifyWire).not.toHaveBeenCalled();
+  expect(loggedTypes()).toEqual([["tc-town:catalog-entry", author.did]]);
+});
+
+it("passes the removal on to a peer asking for the history, not the old entry", async () => {
+  await receive(entry(10), removal(20), entry(10));
+  const listener = vi.mocked(subscribeEvent).mock.lastCall![0];
+  listener(EVENT_RAW, "newcomer", new TextEncoder().encode(JSON.stringify({ type: "tc-town:catalog-history-request" })), "");
+  await vi.waitFor(() => expect(sendMessage.mock.calls.filter(([to]) => to === "newcomer")
+    .map(([, wire]) => [wire.type, wire.timestamp])).toEqual([["tc-town:catalog-remove", 20]]));
+});
+
+it("doesn't let removals push entries out of the history, or the reverse", () => {
+  const wire = (type: SignedCatalogWire["type"], entryId: string) =>
+    ({ type, entryId, fromId: "did:key:dummy", timestamp: 1, updatedAt: 1 }) as unknown as SignedCatalogWire;
+  const count = (type: string) => loadCatalogWireLog().filter((logged) => logged.type === type).length;
+  appendCatalogWireLog(wire("tc-town:catalog-entry", "kept"));
+  for (let i = 0; i <= 600; i++) appendCatalogWireLog(wire("tc-town:catalog-remove", `r${i}`));
+  expect([count("tc-town:catalog-entry"), count("tc-town:catalog-remove")]).toEqual([1, 600]);
+  for (let i = 0; i <= 600; i++) appendCatalogWireLog(wire("tc-town:catalog-entry", `e${i}`));
+  expect([count("tc-town:catalog-entry"), count("tc-town:catalog-remove")]).toEqual([600, 600]);
+  expect(loadCatalogWireLog().some(({ entryId }) => entryId === "kept" || entryId === "r0")).toBe(false);
+});
+
+it("sends times peers accept even when this device's clock was set back", async () => {
+  const { id } = createCharacter("Nora");
+  const now = vi.spyOn(Date, "now").mockReturnValue(5_000);
+  await publishCharacter(id, "public");
+  now.mockReturnValue(1_000);
+  await unpublishCharacter(id);
+  expect(getCatalogEntry(id)).toBeNull();
+  await publishCharacter(id, "public");
+  const [first, removed, again] = sendMessage.mock.calls.map(([, wire]) => wire);
+  expect(removed.timestamp).toBeGreaterThanOrEqual(first.updatedAt);
+  expect(again.updatedAt).toBeGreaterThan(removed.timestamp);
+  expect(getCatalogEntry(id)).toMatchObject({ updatedAt: again.updatedAt });
+});
+
+it("signs the removal again when an update is announced while it is being signed", async () => {
+  const { id } = createCharacter("Nora");
+  const now = vi.spyOn(Date, "now").mockReturnValue(1_000);
+  await publishCharacter(id, "public");
+  const original = vi.mocked(signWireFields).getMockImplementation()!;
+  vi.mocked(signWireFields).mockImplementationOnce(async (fields) => {
+    now.mockReturnValue(2_000);
+    await publishCharacter(id, "public");
+    return original(fields);
+  });
+  await unpublishCharacter(id);
+  const sent = sendMessage.mock.calls.map(([, wire]) => [wire.type, wire.updatedAt ?? wire.timestamp]);
+  expect(sent).toEqual([
+    ["tc-town:catalog-entry", 1_000], ["tc-town:catalog-entry", 2_000], ["tc-town:catalog-remove", 2_000],
+  ]);
+  expect(getCatalogEntry(id)).toBeNull();
+});
