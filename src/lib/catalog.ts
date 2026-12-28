@@ -78,8 +78,15 @@ const ANSWER_THROTTLE_MS = 3000;
 const REPUBLISH_DEBOUNCE_MS = 2000;
 const CONNECT_TIMEOUT_MS = 15_000;
 const checkedVrmCids = new Set<string>();
-/** How often each character was withdrawn, so a slower publish can notice it. */
-const withdrawalCounts = new Map<string, number>();
+/** How often each character's visibility changed (including to not shared), so a slower publish can notice it. */
+const sharingChangeCounts = new Map<string, number>();
+
+/** Makes publishes of this character that are still in flight stop. Returns the new count. */
+function countSharingChange(characterId: string): number {
+  const count = (sharingChangeCounts.get(characterId) ?? 0) + 1;
+  sharingChangeCounts.set(characterId, count);
+  return count;
+}
 
 // --- publishing -----------------------------------------------------------------
 
@@ -106,7 +113,9 @@ function isWellFormedEntryWire(wire: CatalogEntryWire): boolean {
  * and the catalog payload to mist storage, and upserts local PublishState.
  * When `visibility` is "public" this also
  * joins the catalog room and broadcasts a signed CatalogEntryWire; an
- * "unlisted" publish is discoverable via shareLinkForCid.
+ * "unlisted" publish is discoverable via shareLinkForCid. Making a listed
+ * character "unlisted" also withdraws it from the catalog; if that fails, the
+ * call rejects and the character stays recorded as public, so it can be retried.
  */
 export async function publishCharacter(
   characterId: string,
@@ -114,14 +123,14 @@ export async function publishCharacter(
 ): Promise<PublishState> {
   const character = getCharacter(characterId);
   if (!character) throw new Error(`catalog: character not found: ${characterId}`);
-  const withdrawals = withdrawalCounts.get(characterId);
+  let sharingChanges = sharingChangeCounts.get(characterId);
   function checkStillWanted() {
-    if (withdrawalCounts.get(characterId) !== withdrawals || !getCharacter(characterId)) {
-      throw new Error("catalog: sharing was stopped while publishing");
+    if (sharingChangeCounts.get(characterId) !== sharingChanges || !getCharacter(characterId)) {
+      throw new Error("catalog: sharing was stopped or changed while publishing");
     }
   }
   // Fail before anything is recorded or uploaded if the DID can't be read.
-  if (visibility === "public") await ensureDidIdentity();
+  if (visibility === "public" || getPublishState(characterId)?.visibility === "public") await ensureDidIdentity();
 
   const file = await buildCharacterExportFile(character);
   let exportedCharacter = file.characters[0];
@@ -156,7 +165,11 @@ export async function publishCharacter(
     new TextEncoder().encode(JSON.stringify(payload)),
   );
 
+  const sendRemoval = visibility === "unlisted" ? await prepareRemoval(characterId) : null;
+
+  // No awaits from here until the state is recorded, as in unpublishCharacter.
   checkStillWanted();
+  sendRemoval?.();
   const now = Date.now();
   const existing = getPublishState(characterId);
   const nextState: PublishState = {
@@ -169,6 +182,10 @@ export async function publishCharacter(
     updatedAt: now,
   };
   upsertPublishState(nextState);
+  if (sendRemoval && getPublishState(characterId)?.visibility !== "unlisted") {
+    throw new Error("The sharing record could not be updated");
+  }
+  if (existing?.visibility !== visibility) sharingChanges = countSharingChange(characterId);
   markRepublishBaseline(characterId, character.updatedAt);
 
   if (visibility === "public") {
@@ -235,16 +252,13 @@ async function connectCatalogWithTimeout(): Promise<void> {
 }
 
 /**
- * Stops sharing a character. If it is listed in the public catalog, broadcasts
- * a signed removal so peers drop it from their directory. The local
- * PublishState is removed only after that succeeds: a rejected call leaves the
- * character marked as shared, so it can simply be retried.
+ * Signs a removal and joins the catalog room if the character has a public
+ * entry of ours, and returns a function that sends it. Returns null if there
+ * is nothing to withdraw.
  */
-export async function unpublishCharacter(characterId: string): Promise<void> {
-  const existing = getPublishState(characterId);
-  if (!existing) return;
-
-  // Switching from "public" to "unlisted" sends no removal, so an unlisted
+async function prepareRemoval(characterId: string): Promise<(() => void) | null> {
+  const isPublic = getPublishState(characterId)?.visibility === "public";
+  // Older versions sent no removal when switching to "unlisted", so an unlisted
   // character may still have a public entry of ours to withdraw. The entry can
   // also be someone else's: imported characters keep their original id.
   const announcedBy = [
@@ -253,32 +267,40 @@ export async function unpublishCharacter(characterId: string): Promise<void> {
       .filter((wire) => wire.type === "tc-town:catalog-entry" && wire.entryId === characterId)
       .map((wire) => wire.fromId),
   ].filter((fromId) => fromId !== undefined);
+  if (!isPublic && announcedBy.length === 0) return null;
 
-  let sendRemoval: (() => void) | null = null;
-  if (existing.visibility === "public" || announcedBy.length > 0) {
-    const identity = await ensureDidIdentity();
-    if (existing.visibility === "public" || announcedBy.includes(identity.did)) {
-      const unsigned = {
-        type: "tc-town:catalog-remove" as const,
-        entryId: characterId,
-        fromId: identity.did,
-        timestamp: Date.now(),
-      };
-      const wire: CatalogRemoveWire = { ...unsigned, signature: await signWireFields(unsigned) };
-      await connectCatalogWithTimeout();
-      const node = await getNode();
-      sendRemoval = () => {
-        node.sendMessage(null, wire, DELIVERY_RELIABLE, CATALOG_ROOM_ID);
-        appendCatalogWireLog(wire);
-        removeCatalogEntry(characterId);
-      };
-    }
-  }
+  const identity = await ensureDidIdentity();
+  if (!isPublic && !announcedBy.includes(identity.did)) return null;
+  const unsigned = {
+    type: "tc-town:catalog-remove" as const,
+    entryId: characterId,
+    fromId: identity.did,
+    timestamp: Date.now(),
+  };
+  const wire: CatalogRemoveWire = { ...unsigned, signature: await signWireFields(unsigned) };
+  await connectCatalogWithTimeout();
+  const node = await getNode();
+  return () => {
+    node.sendMessage(null, wire, DELIVERY_RELIABLE, CATALOG_ROOM_ID);
+    appendCatalogWireLog(wire);
+    removeCatalogEntry(characterId);
+  };
+}
+
+/**
+ * Stops sharing a character. If it is listed in the public catalog, broadcasts
+ * a signed removal so peers drop it from their directory. The local
+ * PublishState is removed only after that succeeds: a rejected call leaves the
+ * character marked as shared, so it can simply be retried.
+ */
+export async function unpublishCharacter(characterId: string): Promise<void> {
+  if (!getPublishState(characterId)) return;
+  const sendRemoval = await prepareRemoval(characterId);
 
   // No awaits from here on: a publish still in flight either announced itself
   // before this removal, or sees the new count and stops.
   sendRemoval?.();
-  withdrawalCounts.set(characterId, (withdrawalCounts.get(characterId) ?? 0) + 1);
+  countSharingChange(characterId);
   clearRepublishBaseline(characterId);
   removePublishState(characterId);
   if (getPublishState(characterId)) throw new Error("The sharing record could not be removed");
@@ -288,7 +310,7 @@ export async function unpublishCharacter(characterId: string): Promise<void> {
 //
 // Watches every locally-published character (via characterStorage's
 // subscribeCharacters) and, when its `updatedAt` changes, re-runs
-// publishCharacter with the same visibility after a short debounce — so a
+// publishCharacter with the current visibility after a short debounce — so a
 // public/unlisted character's catalog listing/payload stays in sync with
 // edits without the user having to manually republish. Started eagerly at
 // module load: subscribeCharacters() is pure localStorage (no mist node
@@ -319,7 +341,10 @@ function scheduleAutoRepublish(state: PublishState, updatedAt: string): void {
     state.characterId,
     setTimeout(() => {
       republishTimers.delete(state.characterId);
-      void publishCharacter(state.characterId, state.visibility).catch((error) => {
+      // The visibility may have changed since this was scheduled.
+      const current = getPublishState(state.characterId);
+      if (!current) return;
+      void publishCharacter(state.characterId, current.visibility).catch((error) => {
         console.warn("catalog: auto-republish failed", state.characterId, error);
       });
     }, REPUBLISH_DEBOUNCE_MS),

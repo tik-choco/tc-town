@@ -51,7 +51,7 @@ export interface CatalogEntryWire extends Record<string, unknown> {
   signature: string;
 }
 
-/** Broadcast when a "public" character is unpublished. */
+/** Broadcast when a "public" character is unpublished or made "unlisted". */
 export interface CatalogRemoveWire extends Record<string, unknown> {
   type: "tc-town:catalog-remove";
   entryId: string;

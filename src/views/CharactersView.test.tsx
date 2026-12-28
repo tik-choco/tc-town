@@ -6,7 +6,7 @@ import importMessages from "../i18n/characterImport.json";
 import characterMessages from "../i18n/characters.json";
 import axisMessages from "../i18n/characterEvaluationAxes.json";
 import worldMessages from "../i18n/worlds.json";
-import { getPublishState, unpublishCharacter } from "../lib/catalog";
+import { getPublishState, publishCharacter, unpublishCharacter } from "../lib/catalog";
 import { CHARACTER_AXES } from "../lib/characterEvaluation";
 import { createCharacter, getCharacter, listCharacters, saveCharacter } from "../lib/characterStorage";
 import firstRunMessages from "../i18n/firstRun.json";
@@ -17,6 +17,7 @@ vi.mock("../lib/appSettings", { spy: true });
 vi.mock("../lib/network", () => ({ rooms: {} }));
 vi.mock("../lib/catalog", () => ({
   getPublishState: vi.fn(() => null),
+  publishCharacter: vi.fn(),
   subscribePublished: () => () => {},
   unpublishCharacter: vi.fn(),
   shareLinkForCid: (cid: string) => `https://example.invalid/#${cid}`,
@@ -41,6 +42,7 @@ afterEach(() => {
   cleanup();
   localStorage.clear();
   vi.restoreAllMocks();
+  vi.mocked(publishCharacter).mockReset();
   vi.mocked(unpublishCharacter).mockReset();
 });
 
@@ -177,6 +179,30 @@ describe.each(LANGUAGES)("CharactersView (%s)", (language) => {
     } finally {
       vi.mocked(getPublishState).mockReturnValue(null);
       vi.unstubAllGlobals();
+    }
+  });
+
+  it("keeps showing a character as public until it is link-only, and lets the user retry", async () => {
+    vi.mocked(loadAppSettings).mockReturnValue({ theme: "light", language });
+    const text = characterMessages[language];
+    const { id } = createCharacter("Mika");
+    const state = { characterId: id, visibility: "public", cid: "dummy-cid", publishedAt: 1, updatedAt: 1 } as const;
+    vi.mocked(getPublishState).mockReturnValue(state);
+    vi.mocked(publishCharacter).mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValueOnce({ ...state, visibility: "unlisted", cid: "link-cid" });
+    try {
+      render(<AppSettingsProvider><CharactersView /></AppSettingsProvider>);
+      fireEvent.click(await screen.findByRole("button", { name: text.makeLinkOnly }));
+      expect(await screen.findByText(text.shareError.replace("{error}", "offline"))).toBeTruthy();
+      expect(screen.getByText(text.published)).toBeTruthy();
+
+      fireEvent.click(screen.getByRole("button", { name: text.makeLinkOnly }));
+      expect(await screen.findByText(text.sharedLinkOnly)).toBeTruthy();
+      expect(publishCharacter).toHaveBeenLastCalledWith(id, "unlisted");
+      expect(screen.getByDisplayValue("https://example.invalid/#link-cid")).toBeTruthy();
+      expect(screen.queryByText(text.shareError.replace("{error}", "offline"))).toBeNull();
+    } finally {
+      vi.mocked(getPublishState).mockReturnValue(null);
     }
   });
 
