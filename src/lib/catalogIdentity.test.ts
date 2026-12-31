@@ -4,13 +4,17 @@ import { connectCatalog, disconnectCatalog, publishCharacter, unpublishCharacter
 import { getPublishState, upsertPublishState } from "./catalogStore";
 import { createCharacter, saveCharacter } from "./characterStorage";
 import { CATALOG_ROOM_ID } from "./catalogTypes";
-import { getNode, storage_add } from "./mistClient";
+import { ensureNode } from "@tik-choco/mistseed/node";
+import { storage_add } from "./mistClient";
 
+vi.mock("@tik-choco/mistseed/node", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@tik-choco/mistseed/node")>(),
+  ensureNode: vi.fn(),
+  subscribeRoom: vi.fn(() => () => {}),
+}));
 vi.mock("./mistClient", async (importOriginal) => ({
   ...await importOriginal<typeof import("./mistClient")>(),
-  getNode: vi.fn(),
   storage_add: vi.fn(),
-  subscribeEvent: vi.fn(() => () => {}),
 }));
 
 const sendMessage = vi.fn();
@@ -18,8 +22,8 @@ const sendMessage = vi.fn();
 beforeEach(() => {
   localStorage.clear();
   localStorage.setItem("tc-town-did-identity-v1", "{broken");
-  vi.mocked(getNode, { partial: true }).mockResolvedValue({
-    joinRoomAsync: vi.fn().mockResolvedValue(undefined), leaveRoom: vi.fn(), sendMessage,
+  vi.mocked(ensureNode, { partial: true }).mockResolvedValue({
+    isRoomJoined: () => false, joinRoomAsync: vi.fn().mockResolvedValue(undefined), leaveRoom: vi.fn(), sendMessage,
   });
 });
 

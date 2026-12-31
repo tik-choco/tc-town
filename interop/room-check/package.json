@@ -1,0 +1,9 @@
+{
+  "name": "tc-town-room-check",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@tik-choco/mistseed": "0.4.4",
+    "playwright-core": "1.65.2"
+  }
+}

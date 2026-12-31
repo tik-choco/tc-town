@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 import { describe, expect, it, vi } from "vitest";
 import { coerceCatalogPayload, type CatalogEntry } from "./catalogTypes";
 import {
@@ -7,12 +8,12 @@ import {
   evictOldestDirectoryEntries,
 } from "./catalogStore";
 import { connectCatalog, disconnectCatalog, parseCatalogShareInput } from "./catalog";
-import { getNode, subscribeEvent } from "./mistClient";
+import { ensureNode } from "@tik-choco/mistseed/node";
 
-vi.mock("./mistClient", async (importOriginal) => ({
-  ...await importOriginal<typeof import("./mistClient")>(),
-  getNode: vi.fn(),
-  subscribeEvent: vi.fn(() => () => {}),
+vi.mock("@tik-choco/mistseed/node", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@tik-choco/mistseed/node")>(),
+  ensureNode: vi.fn(),
+  subscribeRoom: vi.fn(() => () => {}),
 }));
 
 it("starts a new room join after disconnecting a pending attempt", async () => {
@@ -22,20 +23,23 @@ it("starts a new room join after disconnecting a pending attempt", async () => {
     .mockReturnValueOnce(new Promise<void>((resolve) => { finishFirstJoin = resolve; }))
     .mockResolvedValueOnce(undefined);
   const leaveRoom = vi.fn();
-  vi.mocked(getNode, { partial: true }).mockResolvedValue({ joinRoomAsync, leaveRoom });
+  vi.mocked(ensureNode, { partial: true }).mockResolvedValue({ isRoomJoined: () => false, joinRoomAsync, leaveRoom });
 
   try {
     const firstJoin = connectCatalog();
-    await Promise.resolve();
-    expect(joinRoomAsync).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(joinRoomAsync).toHaveBeenCalledTimes(1));
     disconnectCatalog();
-    expect(leaveRoom).toHaveBeenCalledTimes(1);
 
-    await connectCatalog();
+    // Reconnecting right away must wait for the leave, not reuse the stuck join.
+    const secondJoin = connectCatalog();
+    await expect(firstJoin).rejects.toThrow("Catalog connection cancelled");
+    await secondJoin;
+    expect(leaveRoom).toHaveBeenCalledTimes(1);
+    expect(leaveRoom.mock.invocationCallOrder[0]).toBeLessThan(joinRoomAsync.mock.invocationCallOrder[1]);
     expect(joinRoomAsync).toHaveBeenCalledTimes(2);
     finishFirstJoin();
-    await expect(firstJoin).rejects.toThrow("Catalog connection cancelled");
-    expect(subscribeEvent).toHaveBeenCalledTimes(1);
+    await Promise.resolve();
+    expect(leaveRoom).toHaveBeenCalledTimes(1);
   } finally {
     disconnectCatalog();
     vi.useRealTimers();

@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 import { afterEach, expect, it, vi } from 'vitest';
 import { createRoomConsumers, RoomProviderService, decode, encode, EVENT_RAW } from '@tik-choco/mistai';
 import { emptyLlmConfig, saveLlmConfig } from '@tik-choco/mistai/llm-config';
@@ -6,7 +7,17 @@ vi.mock('@tik-choco/mistai', async importOriginal => {
   return { ...actual, createRoomConsumers: vi.fn(actual.createRoomConsumers) };
 });
 const mock = vi.hoisted(() => ({ init: vi.fn(), join: vi.fn(async (_room: string) => {}), leave: vi.fn(), send: vi.fn(), handler: undefined as undefined | ((event: number, from: string, payload: unknown, room: string) => void) }));
-vi.mock('./mistClient', () => ({ NODE_ID_STORAGE_KEY: 'test-node', getNode: async () => { mock.init(); return { joinRoomAsync: mock.join, leaveRoom: mock.leave, sendMessage: mock.send }; }, subscribeEvent: (handler: typeof mock.handler) => { mock.handler = handler; return () => {}; } }));
+vi.mock('@tik-choco/mistlib-web', async importOriginal => ({
+  ...await importOriginal<typeof import('@tik-choco/mistlib-web')>(),
+  MistNode: class {
+    initialized = false;
+    async init() { mock.init(); this.initialized = true; }
+    setConfig = () => true;
+    onEvent(handler: typeof mock.handler) { mock.handler = handler; }
+    isRoomJoined = () => false;
+    joinRoomAsync = mock.join; leaveRoom = mock.leave; sendMessage = mock.send;
+  },
+}));
 import { nodeScope, rooms } from './network';
 import { requestChatCompletion } from './llm';
 import { loadProviderSettings, saveProviderSettings } from './llmSettings';
@@ -67,13 +78,13 @@ it('keeps rooms isolated and carries streaming chat effort through the consumer 
     }
     const sendsBeforePeer = mock.send.mock.calls.length;
     // Use WASM event codes directly to catch incorrect constant mappings.
-    mock.handler!(5, 'new-peer', new TextEncoder().encode('entered'), '');
+    mock.handler!(5, 'new-peer', new TextEncoder().encode('entered'), 'a');
     expect(mock.send).toHaveBeenCalledTimes(sendsBeforePeer);
-    mock.handler!(2, 'new-peer', new TextEncoder().encode('joined'), '');
-    expect(mock.send.mock.calls.slice(sendsBeforePeer).some(call => call[0] === 'new-peer' && decode(call[1])?.type === 'consumer_hello')).toBe(true);
-    mock.handler!(6, 'remote-a', new TextEncoder().encode('left'), '');
+    mock.handler!(2, 'new-peer', new TextEncoder().encode('joined'), 'a');
+    expect(mock.send.mock.calls.slice(sendsBeforePeer).some(call => call[0] === 'new-peer' && call[3] === 'a' && decode(call[1])?.type === 'consumer_hello')).toBe(true);
+    mock.handler!(6, 'remote-a', new TextEncoder().encode('left'), 'a');
     expect(rooms.roomConsumer('a').status.phase).toBe('connected');
-    mock.handler!(3, 'remote-a', new TextEncoder().encode('left'), '');
+    mock.handler!(3, 'remote-a', new TextEncoder().encode('left'), 'a');
     expect(rooms.roomConsumer('a').status.phase).toBe('searching');
 
     rooms.disconnectRoom('a'); expect(mock.leave).not.toHaveBeenCalled();

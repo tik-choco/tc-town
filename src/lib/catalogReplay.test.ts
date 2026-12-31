@@ -5,14 +5,18 @@ import { connectCatalog, disconnectCatalog, publishCharacter, unpublishCharacter
 import { appendCatalogWireLog, getCatalogEntry, getLastAnnouncement, isOutdatedCatalogWire, loadCatalogWireLog, removeCatalogEntry } from "./catalogStore";
 import type { CatalogEntryWire, CatalogRemoveWire, SignedCatalogWire } from "./catalogTypes";
 import { createCharacter } from "./characterStorage";
-import { EVENT_RAW, getNode, storage_add, subscribeEvent } from "./mistClient";
+import { ensureNode, subscribeRoom } from "@tik-choco/mistseed/node";
+import { EVENT_RAW, storage_add } from "./mistClient";
 import { signWireFields, verifyWire } from "./wireSign";
 
+vi.mock("@tik-choco/mistseed/node", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@tik-choco/mistseed/node")>(),
+  ensureNode: vi.fn(),
+  subscribeRoom: vi.fn(() => () => {}),
+}));
 vi.mock("./mistClient", async (importOriginal) => ({
   ...await importOriginal<typeof import("./mistClient")>(),
-  getNode: vi.fn(),
   storage_add: vi.fn(),
-  subscribeEvent: vi.fn(() => () => {}),
   localNodeId: () => "self",
 }));
 vi.mock("./wireSign", async (importOriginal) => {
@@ -27,10 +31,10 @@ let stranger: DidIdentity;
 beforeEach(async () => {
   localStorage.clear();
   sendMessage.mockReset();
-  vi.mocked(subscribeEvent).mockClear();
+  vi.mocked(subscribeRoom).mockClear();
   vi.mocked(storage_add).mockReset().mockResolvedValue("dummy-cid");
-  vi.mocked(getNode, { partial: true }).mockResolvedValue({
-    joinRoomAsync: vi.fn().mockResolvedValue(undefined), leaveRoom: vi.fn(), sendMessage,
+  vi.mocked(ensureNode, { partial: true }).mockResolvedValue({
+    isRoomJoined: () => false, joinRoomAsync: vi.fn().mockResolvedValue(undefined), leaveRoom: vi.fn(), sendMessage,
   });
   [author, stranger] = await Promise.all([createDidIdentity(), createDidIdentity()]);
 });
@@ -58,10 +62,10 @@ function removal(timestamp: number, by = author, entryId = "nora"): Promise<Cata
 /** Delivers wires one by one, as if a peer sent them, and waits until each is handled. */
 async function receive(...wires: Promise<Record<string, unknown>>[]) {
   await connectCatalog();
-  const listener = vi.mocked(subscribeEvent).mock.lastCall![0];
+  const listener = vi.mocked(subscribeRoom).mock.lastCall![1];
   for (const wire of await Promise.all(wires)) {
     vi.mocked(verifyWire).mockClear();
-    listener(EVENT_RAW, "peer", new TextEncoder().encode(JSON.stringify(wire)), "");
+    listener(EVENT_RAW, "peer", new TextEncoder().encode(JSON.stringify(wire)));
     expect(verifyWire).toHaveBeenCalledTimes(1);
     await vi.mocked(verifyWire).mock.results[0].value;
     await new Promise((resolve) => setTimeout(resolve));
@@ -115,17 +119,17 @@ it("ignores removals with a forged signature or an invalid time", async () => {
   await receive(entry(10));
   await receive(removal(20).then((wire) => ({ ...wire, timestamp: 30 })));
   expect(getCatalogEntry("nora")).toBeTruthy();
-  const listener = vi.mocked(subscribeEvent).mock.lastCall![0];
+  const listener = vi.mocked(subscribeRoom).mock.lastCall![1];
   vi.mocked(verifyWire).mockClear();
-  listener(EVENT_RAW, "peer", new TextEncoder().encode(JSON.stringify({ ...await removal(20), timestamp: "x" })), "");
+  listener(EVENT_RAW, "peer", new TextEncoder().encode(JSON.stringify({ ...await removal(20), timestamp: "x" })));
   expect(verifyWire).not.toHaveBeenCalled();
   expect(loggedTypes()).toEqual([["tc-town:catalog-entry", author.did]]);
 });
 
 it("passes the removal on to a peer asking for the history, not the old entry", async () => {
   await receive(entry(10), removal(20), entry(10));
-  const listener = vi.mocked(subscribeEvent).mock.lastCall![0];
-  listener(EVENT_RAW, "newcomer", new TextEncoder().encode(JSON.stringify({ type: "tc-town:catalog-history-request" })), "");
+  const listener = vi.mocked(subscribeRoom).mock.lastCall![1];
+  listener(EVENT_RAW, "newcomer", new TextEncoder().encode(JSON.stringify({ type: "tc-town:catalog-history-request" })));
   await vi.waitFor(() => expect(sendMessage.mock.calls.filter(([to]) => to === "newcomer")
     .map(([, wire]) => [wire.type, wire.timestamp])).toEqual([["tc-town:catalog-remove", 20]]));
 });

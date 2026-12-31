@@ -7,19 +7,23 @@ import { connectCatalog, disconnectCatalog, fetchAndImportCatalogCid, importCata
 import { appendCatalogWireLog, getCatalogEntry, upsertCatalogEntry } from "../lib/catalogStore";
 import { CATALOG_ROOM_ID, type CatalogEntryWire } from "../lib/catalogTypes";
 import { createCharacter, getCharacter, saveCharacter } from "../lib/characterStorage";
-import { DELIVERY_RELIABLE, EVENT_RAW, getNode, storage_add, storage_get, subscribeEvent } from "../lib/mistClient";
+import { ensureNode, subscribeRoom } from "@tik-choco/mistseed/node";
+import { DELIVERY_RELIABLE, EVENT_RAW, storage_add, storage_get } from "../lib/mistClient";
 import { preparePlazaActors } from "../lib/plaza";
 import { buildCharacterExportFile } from "../lib/exportImport";
 import { createVaultAdapter } from "../lib/vault/adapter";
 import { importVrmFile, listVrmModels } from "./library";
 import { evaluateGltfRedistribution, evaluateVrmRedistribution, readGlbJson } from "./redistribution";
 
+vi.mock("@tik-choco/mistseed/node", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@tik-choco/mistseed/node")>(),
+  ensureNode: vi.fn(),
+  subscribeRoom: vi.fn(() => () => {}),
+}));
 vi.mock("../lib/mistClient", async (importOriginal) => ({
   ...await importOriginal<typeof import("../lib/mistClient")>(),
-  getNode: vi.fn(),
   storage_add: vi.fn(),
   storage_get: vi.fn(),
-  subscribeEvent: vi.fn(() => () => {}),
 }));
 vi.mock("../crypto/didIdentity", () => ({ ensureDidIdentity: async () => ({ did: "local-author" }) }));
 vi.mock("../lib/wireSign", () => ({ signWireFields: async () => "signature" }));
@@ -160,7 +164,8 @@ describe("catalog VRM transfers", () => {
     vi.stubGlobal("indexedDB", new IDBFactory());
     // fake-indexeddb uses Node's structured clone, which preserves Node Blob methods.
     vi.stubGlobal("Blob", NodeBlob);
-    vi.mocked(getNode, { partial: true }).mockResolvedValue({
+    vi.mocked(ensureNode, { partial: true }).mockResolvedValue({
+      isRoomJoined: () => false,
       joinRoomAsync: vi.fn().mockResolvedValue(undefined),
       leaveRoom: vi.fn(),
       sendMessage: vi.fn(),
@@ -259,12 +264,12 @@ describe("catalog VRM transfers", () => {
     vi.useFakeTimers();
     await connectCatalog();
 
-    const listener = vi.mocked(subscribeEvent).mock.calls[0][0];
+    const listener = vi.mocked(subscribeRoom).mock.calls[0][1];
     const request = new TextEncoder().encode(JSON.stringify({ type: "tc-town:catalog-history-request" }));
-    listener(EVENT_RAW, "requester", request, CATALOG_ROOM_ID);
+    listener(EVENT_RAW, "requester", request);
     await vi.advanceTimersByTimeAsync(400);
 
-    const node = await getNode();
+    const node = await ensureNode();
     expect(node.sendMessage).toHaveBeenCalledExactlyOnceWith("requester", allowedEntry, DELIVERY_RELIABLE, CATALOG_ROOM_ID);
   });
 });

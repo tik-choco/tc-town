@@ -10,9 +10,12 @@ const { init } = vi.hoisted(() => ({ init: vi.fn<() => Promise<void>>() }));
 vi.mock("@tik-choco/mistlib-web", async (importOriginal) => ({
   ...await importOriginal<typeof import("@tik-choco/mistlib-web")>(),
   MistNode: class {
-    init = init;
+    initialized = false;
+    init = async () => { await init(); this.initialized = true; };
+    setConfig = vi.fn();
     onEvent = vi.fn();
-    onMediaEvent = vi.fn();
+    isRoomJoined = () => false;
+    leaveAllRooms = vi.fn();
     joinRoomAsync = vi.fn().mockResolvedValue(undefined);
     leaveRoom = vi.fn();
     sendMessage = vi.fn();

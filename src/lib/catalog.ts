@@ -13,13 +13,15 @@
 // without ever browsing the public catalog.
 import {
   getNode,
-  subscribeEvent,
+  openRoom,
   isRawEvent,
   decodeRawPayload,
   localNodeId,
   storage_add,
   storage_get,
   DELIVERY_RELIABLE,
+  type MistNode,
+  type OpenRoom,
 } from "./mistClient";
 import { signWireFields, verifyWire } from "./wireSign";
 import { ensureDidIdentity } from "../crypto/didIdentity";
@@ -389,8 +391,7 @@ subscribeCharacters(() => {
 // --- consuming: connect / disconnect from the catalog room -----------------------
 
 let connectPromise: Promise<void> | null = null;
-let unsubscribeEvent: (() => void) | null = null;
-let catalogNode: Awaited<ReturnType<typeof getNode>> | null = null;
+let catalogRoom: OpenRoom | null = null;
 let connectionGeneration = 0;
 
 async function handleEntryWire(wire: CatalogEntryWire): Promise<void> {
@@ -446,15 +447,12 @@ export async function connectCatalog(): Promise<void> {
     if (generation !== connectionGeneration) throw new Error("Catalog connection cancelled");
   }
   connectPromise = (async () => {
-    const node = await getNode();
-    checkCurrent();
-    catalogNode = node;
-    await node.joinRoomAsync(CATALOG_ROOM_ID);
-    checkCurrent();
-
+    let node: MistNode | undefined;
     const answeredAt = new Map<string, number>();
 
     function replayHistoryTo(requesterNodeId: string) {
+      if (!node) return; // still joining
+      const sender = node;
       const now = Date.now();
       if (now - (answeredAt.get(requesterNodeId) ?? 0) < ANSWER_THROTTLE_MS) return;
       answeredAt.set(requesterNodeId, now);
@@ -467,14 +465,13 @@ export async function connectCatalog(): Promise<void> {
           // Older signed entries carry the model CID in the announcement itself.
           // Relay these only after checking the referenced model locally.
           if (wire.type === "tc-town:catalog-entry" && wire.vrmCid && !checkedVrmCids.has(wire.vrmCid)) continue;
-          node.sendMessage(requesterNodeId, wire, DELIVERY_RELIABLE, CATALOG_ROOM_ID);
+          sender.sendMessage(requesterNodeId, wire, DELIVERY_RELIABLE, CATALOG_ROOM_ID);
         }
       }, Math.random() * 400);
     }
 
-    unsubscribeEvent = subscribeEvent((eventType, fromId, payload, roomId) => {
+    catalogRoom = openRoom(CATALOG_ROOM_ID, (eventType, fromId, payload) => {
       if (!isRawEvent(eventType)) return;
-      if (roomId && roomId !== CATALOG_ROOM_ID) return; // not this room's traffic
       const decoded = decodeRawPayload(payload) as
         | CatalogEntryWire
         | CatalogRemoveWire
@@ -490,8 +487,10 @@ export async function connectCatalog(): Promise<void> {
         replayHistoryTo(fromId);
       }
     });
+    const joined = await catalogRoom.ready.finally(checkCurrent);
+    node = joined;
 
-    // Ask once, after the wire listener above has had time to be registered.
+    // Ask once, after peers have had time to connect.
     setTimeout(() => {
       if (generation !== connectionGeneration) return;
       // Receivers don't use fromId, so browsing still works without a readable DID.
@@ -502,7 +501,7 @@ export async function connectCatalog(): Promise<void> {
           fromId,
           timestamp: Date.now(),
         };
-        node.sendMessage(null, request, DELIVERY_RELIABLE, CATALOG_ROOM_ID);
+        joined.sendMessage(null, request, DELIVERY_RELIABLE, CATALOG_ROOM_ID);
       });
     }, HISTORY_REQUEST_DELAY_MS);
   })().catch((error) => {
@@ -513,21 +512,12 @@ export async function connectCatalog(): Promise<void> {
   return connectPromise;
 }
 
-/** Leaves only the catalog room, keeping the shared node active. No-op if never connected. */
+/** Gives up the catalog room, keeping the shared node and its other rooms. No-op if never connected. */
 export function disconnectCatalog(): void {
-  if (unsubscribeEvent) {
-    unsubscribeEvent();
-    unsubscribeEvent = null;
-  }
   connectionGeneration++;
   connectPromise = null;
-  const node = catalogNode;
-  catalogNode = null;
-  try {
-    node?.leaveRoom(CATALOG_ROOM_ID);
-  } catch (error) {
-    console.warn("catalog: failed to leave catalog room", error);
-  }
+  catalogRoom?.close();
+  catalogRoom = null;
 }
 
 // --- fetching + importing a catalog payload --------------------------------------

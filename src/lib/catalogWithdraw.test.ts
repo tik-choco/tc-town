@@ -3,14 +3,18 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { disconnectCatalog, publishCharacter, unpublishCharacter } from "./catalog";
 import { getCatalogEntry, getPublishState, loadCatalogWireLog, upsertCatalogEntry, upsertPublishState } from "./catalogStore";
 import { createCharacter, deleteCharacter, saveCharacter } from "./characterStorage";
-import { getNode, storage_add } from "./mistClient";
+import { ensureNode } from "@tik-choco/mistseed/node";
+import { storage_add } from "./mistClient";
 import { verifyWire } from "./wireSign";
 
+vi.mock("@tik-choco/mistseed/node", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@tik-choco/mistseed/node")>(),
+  ensureNode: vi.fn(),
+  subscribeRoom: vi.fn(() => () => {}),
+}));
 vi.mock("./mistClient", async (importOriginal) => ({
   ...await importOriginal<typeof import("./mistClient")>(),
-  getNode: vi.fn(),
   storage_add: vi.fn(),
-  subscribeEvent: vi.fn(() => () => {}),
 }));
 
 const joinRoomAsync = vi.fn<() => Promise<void>>();
@@ -22,7 +26,7 @@ beforeEach(() => {
   joinRoomAsync.mockReset().mockResolvedValue(undefined);
   sendMessage.mockReset();
   vi.mocked(storage_add).mockReset().mockResolvedValue("dummy-cid");
-  vi.mocked(getNode, { partial: true }).mockResolvedValue({ joinRoomAsync, leaveRoom: vi.fn(), sendMessage });
+  vi.mocked(ensureNode, { partial: true }).mockResolvedValue({ isRoomJoined: () => false, joinRoomAsync, leaveRoom: vi.fn(), sendMessage });
 });
 
 afterEach(() => {
